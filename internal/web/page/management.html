@@ -100,6 +100,62 @@ document.addEventListener("DOMContentLoaded", () => {
    panel.append(item(r.Name?r.Name+" ("+r.ID+")":r.ID,summary,[button(r.On?"Turn off":"Turn on",()=>act("rig.toggle",r.ID)),pencil(edit),packet?pencil(packet,"Packet"):null,remove("rig",r.ID)],edit,packet));
   }
  }
+ // Accounts: your own password and two-factor sign-in; admins and owners also manage the other accounts. Every change
+ // asks for your own password again.
+ async function accountsPost(body,current){
+  const r=await fetch("/api/accounts",{method:"POST",headers:{"X-Hamstack":"1","Content-Type":"application/json"},body:JSON.stringify({...body,current:current||undefined})});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401){location.href="/login";throw Error("logged out")}
+  if((r.status===428&&j.code==="dashboard-password-needed")||(r.status===403&&j.code==="dashboard-password-rejected"))return accountsPost(body,await askForDashboardPassword(r.status===403?j.error:""));
+  if(!r.ok)throw Error(j.error||r.statusText);
+  accountsPost.last=current; // the two-factor setup's second step reuses it, so it is asked once (the server checks it again)
+  return j.result;
+ }
+ async function accountsDo(body,after){try{const res=await accountsPost(body);if(typeof res==="string")toast(res);if(after)after(res);else renderAccounts()}catch(e){if(e.message)toast(e.message,true)}}
+ const levelName={member:"member: uses the station, changes no settings",admin:"admin: also changes settings",owner:"owner: everything"};
+ async function renderAccounts(){
+  let st;try{const r=await fetch("/api/accounts",{cache:"no-store"});if(r.status===401){location.href="/login";return}st=await r.json()}catch(e){panel.replaceChildren(card("Accounts unavailable",e.message));return}
+  if(current!=="Accounts")return;
+  panel.replaceChildren();
+  const me=st.me;
+  const pw=input("New password"),again=input("Again");pw.type=again.type="password";pw.autocomplete=again.autocomplete="new-password";
+  const pwForm=hid(form("Change my password",[["New password",pw],["Again",again]],()=>{if(pw.value!==again.value){toast("The two passwords differ",true);return}accountsDo({action:"password",password:pw.value},()=>{location.href="/login"})}));
+  panel.append(item("You: "+me.name,levelName[me.level]||me.level,[pencil(pwForm,"Change password")],pwForm));
+  // Two-factor sign-in for yourself.
+  const tfa=el("div",{});
+  const begin=()=>accountsDo({action:"2fa-begin"},res=>{
+   let cur=accountsPost.last;accountsPost.last=undefined;
+   const code=input("6-digit code");code.inputMode="numeric";code.autocomplete="one-time-code";
+   tfa.replaceChildren(el("div",{className:"inline-form"},
+    el("p",{textContent:"1. In your authenticator app, add an account with this key (time-based, 6 digits, 30 seconds):"}),
+    el("p",{},el("code",{textContent:res.secret,style:"font-size:1.1rem;user-select:all;overflow-wrap:anywhere"})),
+    el("p",{},"On the phone itself you can instead open ",el("a",{href:res.uri,textContent:"this link"}),", which most authenticator apps take."),
+    el("p",{textContent:"2. Type the code the app shows now:"}),
+    form("Turn on two-factor sign-in",[["Code",code]],async()=>{let r2;try{r2=await accountsPost({action:"2fa-confirm",code:code.value},cur)}catch(e){if(e.message)toast(e.message,true);return}cur=undefined;accountsPost.last=undefined;
+     tfa.replaceChildren(el("div",{className:"inline-form"},el("p",{className:"ok",textContent:"Two-factor sign-in is on. Recovery codes, each works once if the phone is lost. Keep them somewhere safe: they are not shown again."}),el("pre",{textContent:(r2.recovery||[]).join("\n")}),button("Done",renderAccounts)))})));
+  });
+  const off=async()=>{if(await askConfirm("Turn off two-factor sign-in for your account? Logging in will need the password only."))accountsDo({action:"2fa-off"})};
+  panel.append(item("Two-factor sign-in",me.twoFactor?"On · "+me.recoveryLeft+" recovery codes left":(st.required?"Required on this station: set it up now":"Off · recommended: logging in also needs a code from an authenticator app"),[me.twoFactor?button("Set up again",begin):button("Set up…",begin,"primary"),me.twoFactor&&!st.required?button("Turn off",off):null],tfa));
+  if(!st.accounts)return;
+  // Everyone else, for admins and owners.
+  const name=input("name (lowercase)"),npw=input("Password (8 or more)"),lvl=select([["member","member"],["admin","admin"]].concat(me.level==="owner"?[["owner","owner"]]:[]),"member");npw.type="password";npw.autocomplete="new-password";
+  const addForm=hid(form("Add account",[["Name",name],["Password",npw],["Level",lvl]],()=>accountsDo({action:"add",name:name.value,password:npw.value,level:lvl.value})));
+  panel.append(item("Accounts",st.accounts.length+" on this station · each logs in with its name and password",[pencil(addForm,"Add")],addForm));
+  for(const a of st.accounts){
+   if(a.name===me.name)continue;
+   const manageable=a.level!=="owner"||me.level==="owner";
+   const acts=[];
+   if(manageable&&a.name!=="owner"){
+    const l=select([["member","member"],["admin","admin"]].concat(me.level==="owner"?[["owner","owner"]]:[]),a.level);
+    const lf=hid(form("Change level",[["Level",l]],()=>accountsDo({action:"level",name:a.name,level:l.value})));
+    const p=input("New password");p.type="password";p.autocomplete="new-password";
+    const pf=hid(form("Set password",[["New password",p]],()=>accountsDo({action:"password",name:a.name,password:p.value})));
+    acts.push(pencil(lf,"Level"),pencil(pf,"Password"),button("Remove",async()=>{if(await askConfirm("Remove the account "+a.name+"? Its logins end.",null,true))accountsDo({action:"remove",name:a.name})}));
+    if(me.level==="owner"&&a.twoFactor)acts.push(button("Reset two-factor",async()=>{if(await askConfirm("Reset "+a.name+"'s two-factor sign-in? It can then log in with its password alone and set it up again."))accountsDo({action:"2fa-off",name:a.name})}));
+    panel.append(item(a.name,(levelName[a.level]||a.level)+" · two-factor "+(a.twoFactor?"on":"off"),acts,lf,pf));
+   }else panel.append(item(a.name,(levelName[a.level]||a.level)+" · two-factor "+(a.twoFactor?"on":"off")+(a.name==="owner"?" · its password is set on the station computer (hamstack dashboard password)":""),[]));
+  }
+ }
  function renderUpdates(){
   const progs=Object.fromEntries((data.Programs||[]).map(p=>[p.Name,p]));
   const needs=u=>u.status==="update available"; // a development build is not behind a release: the note below says so, nothing counts it
@@ -259,6 +315,7 @@ document.addEventListener("DOMContentLoaded", () => {
    const certForm=hid(form("Use these files",[["Certificate PEM",cert],["Private key PEM",key]],async ()=>{if(await askConfirm("Validate and save these certificate paths? Restart the dashboard afterward."))act("dashboard.tls","",cert.value,key.value,true)}));
    panel.append(item("HTTPS certificate",data.Dashboard?.cert?data.Dashboard.cert:"generated self-signed certificate",[pencil(certForm,"Use files"),data.Dashboard?.cert?button("Use the generated one",async ()=>{if(await askConfirm("Switch to the generated self-signed certificate?"))act("dashboard.tls","","","",true)}):null],certForm));
    panel.append(item("hamstack dashboard","This page",[button("Restart",async ()=>{if(await askConfirm("Restart HTTPS? The connection will briefly close.")){act("service.restart-web","","","",true);waitForDashboard()}}),button("Turn off",async ()=>{if(await askConfirm("Stop HTTPS and all browser VNC sessions? Turning it back on needs hamstack dashboard on, run on the computer."))act("dashboard.disable","","","",true)})]));
+  }else if(current==="Accounts"){renderAccounts()
   }else if(current==="Updates"){renderUpdates()
   }else if(current==="System"){
    const s=data.System||{}, running=(s.Active||[]).length?" Running now: "+s.Active.join(", ")+".":"", checked=s.Checked&&s.Checked.indexOf("0001")!==0;

@@ -38,7 +38,11 @@ each with its own password, kept hashed in `accounts.json` beside the password f
   who opens the browser console or the whole desktop (with either, anyone could make themselves the owner).
 
 Changing an account's password, or removing it, ends that account's logins within seconds; other accounts stay
-logged in. `hamstack dashboard user list|level|password|remove` manages them. If `accounts.json` gets damaged, the
+logged in. Settings, **Accounts** in the dashboard: everyone changes their own password and sets up two-factor
+sign-in there; admins and owners also add and remove accounts, change levels and set passwords (an admin cannot
+touch an owner account or make a new owner; an owner can also reset another account's two-factor). Every change
+asks for your own password again. From the station computer, `hamstack dashboard user list|level|password|remove`
+does the same. If `accounts.json` gets damaged, the
 owner's password keeps working and the other accounts are kept out until it is fixed. Settings' "dashboard password"
 change sets the owner account's password; other accounts change theirs with `hamstack dashboard user password NAME`.
 

@@ -137,16 +137,17 @@ type Server struct {
 	be  Backend
 	opt Options
 
-	mu       sync.Mutex
-	sessions map[string]time.Time // hash of the login cookie -> expiry
-	who      map[string]loginOf   // hash of the login cookie -> its account; a login missing here is the owner's
-	lastSave time.Time
-	pwPrint  string    // fingerprint of the owner's password, for logins made before accounts
-	pwCheck  time.Time // when the accounts were last compared
-	failures map[string][]time.Time
-	pending  map[string]int   // password checks under way, per address: they count against the limit as they start
-	checking chan struct{}    // at most two password checks at once: each is a deliberately slow hash
-	totpLast map[string]int64 // account -> step of the last two-factor code accepted: a code works once
+	mu        sync.Mutex
+	sessions  map[string]time.Time // hash of the login cookie -> expiry
+	who       map[string]loginOf   // hash of the login cookie -> its account; a login missing here is the owner's
+	lastSave  time.Time
+	pwPrint   string    // fingerprint of the owner's password, for logins made before accounts
+	pwCheck   time.Time // when the accounts were last compared
+	failures  map[string][]time.Time
+	pending   map[string]int       // password checks under way, per address: they count against the limit as they start
+	checking  chan struct{}        // at most two password checks at once: each is a deliberately slow hash
+	totpLast  map[string]int64     // account -> step of the last two-factor code accepted: a code works once
+	enrolling map[string]enrolling // account -> the two-factor key shown to it, until it confirms a code
 }
 
 const (
@@ -188,7 +189,7 @@ func New(be Backend, o Options) *Server {
 	if o.Logf == nil {
 		o.Logf = log.Printf
 	}
-	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, who: map[string]loginOf{}, failures: map[string][]time.Time{}, pending: map[string]int{}, totpLast: map[string]int64{}, checking: make(chan struct{}, 2)}
+	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, who: map[string]loginOf{}, failures: map[string][]time.Time{}, pending: map[string]int{}, totpLast: map[string]int64{}, enrolling: map[string]enrolling{}, checking: make(chan struct{}, 2)}
 	s.loadSessions()
 	s.pwPrint = s.passwordPrint()
 	return s
@@ -214,6 +215,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/state", s.auth(s.state))
 	mux.HandleFunc("GET /api/manage", s.auth(s.management))
 	mux.HandleFunc("POST /api/manage", s.auth(s.action(needs(Admin, s.management))))
+	mux.HandleFunc("GET /api/accounts", s.auth(s.accountsGet))
+	mux.HandleFunc("POST /api/accounts", s.auth(s.action(s.accountsPost)))
 	mux.HandleFunc("POST /api/service/{name}/{verb}", s.auth(s.action(s.control)))
 	mux.HandleFunc("POST /api/app/{name}/close", s.auth(s.action(s.closeApp)))
 	mux.HandleFunc("POST /api/app/{name}/{verb}", s.auth(s.action(s.appVerb)))
@@ -672,7 +675,7 @@ var pagesList = []dashPage{
 	{"/apps", "Apps", "apps.html", ""},
 	{"/services", "Services", "services.html", ""},
 	{"/updates", "Updates", "updates.html", "Updates,Programs,System,Maintenance"},
-	{"/settings", "Settings", "settings.html", "Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,GPS,Doctor"},
+	{"/settings", "Settings", "settings.html", "Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,Accounts,GPS,Doctor"},
 }
 
 type navItem struct {

@@ -1,0 +1,206 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+)
+
+// The Accounts tab: everyone manages their own password and two-factor sign-in; admins and owners manage other
+// accounts. Every change asks for the person's own password again (a borrowed browser or a stolen cookie is not
+// enough), checked within the login limits.
+
+type accountView struct {
+	Name         string `json:"name"`
+	Level        Level  `json:"level"`
+	TwoFactor    bool   `json:"twoFactor"`
+	RecoveryLeft int    `json:"recoveryLeft,omitempty"`
+}
+
+type accountsState struct {
+	Me       accountView   `json:"me"`
+	Accounts []accountView `json:"accounts,omitempty"` // admins and owners only
+	Required bool          `json:"required"`           // two-factor sign-in is required on this station
+}
+
+type accountRequest struct {
+	Action   string `json:"action"`
+	Name     string `json:"name"`
+	Level    Level  `json:"level"`
+	Password string `json:"password"`
+	Code     string `json:"code"`
+	Current  string `json:"current"` // the person's own password, for every change
+}
+
+func viewOf(a Account) accountView {
+	return accountView{Name: a.Name, Level: a.Level, TwoFactor: a.TOTP != "", RecoveryLeft: len(a.Recovery)}
+}
+
+// mayManage says whether actor may change target: an admin manages members and admins, an owner everyone. Nobody
+// manages their own account from here except through the self actions (password, two-factor).
+func mayManage(actor, target Account) bool {
+	return actor.Level.AtLeast(Admin) && (target.Level != Owner || actor.Level == Owner)
+}
+
+func (s *Server) accountsGet(w http.ResponseWriter, r *http.Request) {
+	me := requestAccount(r)
+	st := accountsState{Me: viewOf(me), Required: s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor()}
+	if me.Level.AtLeast(Admin) {
+		all, _ := LoadAccounts(s.opt.PasswordFile)
+		for _, a := range all {
+			st.Accounts = append(st.Accounts, viewOf(a))
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(st)
+}
+
+func (s *Server) accountsPost(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	var req accountRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		replyErr(w, http.StatusBadRequest, fmt.Errorf("invalid request: %w", err))
+		return
+	}
+	me := requestAccount(r)
+	if req.Current == "" {
+		w.WriteHeader(http.StatusPreconditionRequired)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "dashboard-password-needed", "error": "Type your password again to confirm."})
+		return
+	}
+	if _, ok, locked := s.tryAccount(clientIP(r), me.Name, req.Current); !ok {
+		msg := "That is not your password."
+		if locked {
+			msg = "Too many wrong passwords. Try again in a few minutes."
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "dashboard-password-rejected", "error": msg})
+		return
+	}
+	result, err := s.accountAction(me, req)
+	if err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, errNotAllowed) {
+			code = http.StatusForbidden
+		}
+		replyErr(w, code, err)
+		return
+	}
+	s.opt.Logf("dashboard: %s: accounts %s %s", me.Name, req.Action, req.Name)
+	_ = json.NewEncoder(w).Encode(map[string]any{"result": result})
+}
+
+var errNotAllowed = errors.New("not allowed")
+
+func notAllowed(why string) error { return fmt.Errorf("%w: %s", errNotAllowed, why) }
+
+func (s *Server) accountAction(me Account, req accountRequest) (any, error) {
+	pwf := s.opt.PasswordFile
+	name := strings.ToLower(strings.TrimSpace(req.Name))
+	target := func() (Account, error) {
+		all, err := LoadAccounts(pwf)
+		if err != nil {
+			return Account{}, err
+		}
+		i := slices.IndexFunc(all, func(a Account) bool { return a.Name == name })
+		if i < 0 {
+			return Account{}, fmt.Errorf("there is no account named %s", name)
+		}
+		return all[i], nil
+	}
+	switch req.Action {
+	case "password":
+		if name == "" || name == me.Name {
+			return "Your password is changed. Log in again with the new one.", SetAccountPassword(pwf, me.Name, req.Password)
+		}
+		t, err := target()
+		if err != nil {
+			return nil, err
+		}
+		if !mayManage(me, t) || t.Name == OwnerName {
+			return nil, notAllowed("you cannot change " + name + "'s password")
+		}
+		return name + "'s password is changed; its logins end.", SetAccountPassword(pwf, name, req.Password)
+	case "add":
+		if !me.Level.AtLeast(Admin) || req.Level == Owner && me.Level != Owner {
+			return nil, notAllowed("adding this account needs a higher level than yours")
+		}
+		return "Account " + name + " added.", AddAccount(pwf, name, req.Level, req.Password)
+	case "level", "remove":
+		t, err := target()
+		if err != nil {
+			return nil, err
+		}
+		if t.Name == me.Name {
+			return nil, notAllowed("you cannot change your own level or remove yourself here")
+		}
+		if !mayManage(me, t) || req.Action == "level" && req.Level == Owner && me.Level != Owner {
+			return nil, notAllowed("that needs an owner account")
+		}
+		if req.Action == "remove" {
+			return "Account " + name + " removed; its logins end.", RemoveAccount(pwf, name)
+		}
+		return name + " is now " + string(req.Level) + ".", SetAccountLevel(pwf, name, req.Level)
+	case "2fa-begin":
+		secret, err := NewTOTPSecret()
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		s.enrolling[me.Name] = enrolling{secret: secret, until: time.Now().Add(10 * time.Minute)}
+		s.mu.Unlock()
+		host, _ := os.Hostname()
+		return map[string]string{"secret": secret, "uri": TOTPURI(secret, me.Name, "hamstack "+host)}, nil
+	case "2fa-confirm":
+		s.mu.Lock()
+		e, ok := s.enrolling[me.Name]
+		s.mu.Unlock()
+		if !ok || time.Now().After(e.until) {
+			return nil, errors.New("start the two-factor setup again: the key shown is no longer waiting")
+		}
+		if checkTOTP(e.secret, req.Code, time.Now(), 0) == 0 {
+			return nil, errors.New("that is not the code for this key (check the key, and that the phone's clock is right)")
+		}
+		codes, hashes, err := NewRecoveryCodes(8)
+		if err != nil {
+			return nil, err
+		}
+		if err := SetAccountTwoFactor(pwf, me.Name, e.secret, hashes); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		delete(s.enrolling, me.Name)
+		s.mu.Unlock()
+		return map[string]any{"recovery": codes}, nil
+	case "2fa-off":
+		if name == "" || name == me.Name {
+			if s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor() {
+				return nil, notAllowed("two-factor sign-in is required on this station: you would be locked out")
+			}
+			return "Two-factor sign-in is off for your account.", SetAccountTwoFactor(pwf, me.Name, "", nil)
+		}
+		t, err := target()
+		if err != nil {
+			return nil, err
+		}
+		if me.Level != Owner || t.Name == OwnerName {
+			return nil, notAllowed("resetting another account's two-factor sign-in needs an owner account (and the main owner's own is reset from the radio computer)")
+		}
+		return name + "'s two-factor sign-in is reset: it can log in with its password and set it up again.", SetAccountTwoFactor(pwf, name, "", nil)
+	}
+	return nil, fmt.Errorf("unknown accounts action %q", req.Action)
+}
+
+type enrolling struct {
+	secret string
+	until  time.Time
+}

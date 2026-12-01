@@ -16,7 +16,12 @@ func TestBrowserPreview(t *testing.T) {
 		t.Skip("set HAMSTACK_WEB_PREVIEW=1 for a simulated browser preview")
 	}
 	be := previewBackend{fakeBackend: &fakeBackend{}}
-	server := New(be, Options{})
+	// A throwaway password file, so the Accounts tab can be tried: the owner's password is "preview-pass".
+	pwf := t.TempDir() + "/web-password"
+	h, _ := HashPassword("preview-pass")
+	_ = SavePasswordHash(pwf, h)
+	_ = AddAccount(pwf, "k0club", Member, "k0club-pass")
+	server := New(be, Options{PasswordFile: pwf})
 	server.sessions[hashToken("preview")] = time.Now().Add(time.Hour)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: "preview"})

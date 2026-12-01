@@ -66,13 +66,13 @@ function askForDashboardPassword(problem) {
   return new Promise((resolve, reject) => {
     const cancel = () => { dlg.close(); dlg.remove(); reject(Object.assign(new Error(""), {cancelled: true})); };
     const pw = el("input", {type: "password", autocomplete: "current-password", required: true, style: "width:100%"});
-    pw.setAttribute("aria-label", "Dashboard password");
+    pw.setAttribute("aria-label", "Your password");
     const form = el("form", {method: "dialog", style: "display:grid;gap:10px;max-width:30em"},
-      el("h3", {textContent: "Confirm with the dashboard password", style: "margin:0"}),
-      el("p", {textContent: "This change is for the station's owner: type the password you log in to this dashboard with. (Not the computer's own password.)", style: "margin:0"}),
-      el("p", {className: "muted", textContent: "Forgotten it? On the station computer, run: hamstack dashboard password", style: "margin:0;font-size:.9rem"}),
+      el("h3", {textContent: "Confirm with your password", style: "margin:0"}),
+      el("p", {textContent: "Type the password you log in to this dashboard with. (Not the computer's own password.)", style: "margin:0"}),
+      el("p", {className: "muted", textContent: "Forgotten it? On the station computer: hamstack dashboard password (the owner's), or hamstack dashboard user password NAME", style: "margin:0;font-size:.9rem"}),
       problem ? el("p", {textContent: problem, className: "bad", role: "alert", style: "margin:0"}) : null,
-      el("label", {}, "Dashboard password ", pw),
+      el("label", {}, "Your password ", pw),
       el("div", {style: "display:flex;gap:8px;justify-content:flex-end"},
         el("button", {type: "button", textContent: "Cancel", onclick: cancel}),
         el("button", {type: "submit", textContent: "Confirm", className: "primary"})));

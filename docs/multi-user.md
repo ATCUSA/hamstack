@@ -116,8 +116,9 @@ read it in the dashboard. Station logs for served agencies often need exactly th
 2. **Accounts in the dashboard** (user install first): several named accounts instead of one password, with the
    three admin levels. The single password becomes the first owner account. Built 2026-12-01 (2a): accounts and
    levels, logins that end per account, two-factor sign-in and its "required" setting, managed from the CLI
-   (`hamstack dashboard user`; see [remote-access.md](remote-access.md)). Next (2b): managing accounts and enrolling
-   two-factor from the dashboard itself, then groups and per-profile grants.
+   (`hamstack dashboard user`; see [remote-access.md](remote-access.md)). Built too (2b, first part): the Accounts tab
+   in Settings for managing accounts and setting up two-factor from the dashboard (key and `otpauth://` link; no QR
+   code yet). Next: groups and per-profile grants.
 3. **Radio lock and access requests,** including the forced unlock and the audit log.
 4. **System install:** `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
    socket for linked Linux users, and moving a user install into it.

@@ -231,8 +231,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/rig/{id}/set", s.auth(s.action(s.rigSet)))
 	mux.HandleFunc("POST /api/rig/{id}/tune", s.auth(s.action(s.rigTune)))
 	mux.HandleFunc("POST /api/rig/{id}/abort", s.auth(s.action(s.rigAbort)))
-	mux.HandleFunc("GET /vnc/{name}", s.auth(s.vnc))
-	mux.HandleFunc("GET /ws/{name}", s.auth(s.ws))
+	mux.HandleFunc("GET /vnc/{name}", s.auth(ownerScreens(s.vnc)))
+	mux.HandleFunc("GET /ws/{name}", s.auth(ownerScreens(s.ws)))
 	mux.HandleFunc("GET /ardop/{rig}/{$}", s.auth(s.ardopFile("/")))
 	mux.HandleFunc("GET /ardop/{rig}/webgui.js", s.auth(s.ardopFile("/webgui.js")))
 	mux.HandleFunc("GET /ardop/{rig}/ws", s.auth(s.ardopWS))
@@ -441,6 +441,15 @@ func (s *Server) reserve(ip string) bool {
 	return true
 }
 
+// unreserve ends a check reserve allowed without counting it either way.
+func (s *Server) unreserve(ip string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending[ip]--; s.pending[ip] <= 0 {
+		delete(s.pending, ip)
+	}
+}
+
 // release ends a check reserve allowed: a wrong password is a failure; the right one clears ip's record.
 func (s *Server) release(ip string, ok bool) {
 	s.mu.Lock()
@@ -462,34 +471,40 @@ func (s *Server) tryPassword(ip, password string) (ok, locked bool) {
 }
 
 // tryAccount checks an account's password typed at ip, within the limits: locked is true when it was not checked at
-// all because ip has had too many wrong ones. An unknown name costs the same slow check, so guessing names by timing
-// learns nothing, and counts as a wrong password.
+// all because ip has had too many wrong ones.
 func (s *Server) tryAccount(ip, name, password string) (acct Account, ok, locked bool) {
+	if !s.reserve(ip) {
+		return Account{}, false, true
+	}
+	acct, ok = s.checkAccount(name, password)
+	s.release(ip, ok)
+	return acct, ok, false
+}
+
+// checkAccount checks an account's password, with no limits of its own (the caller holds a reserve). An unknown name
+// costs the same slow check, so guessing names by timing learns nothing, and counts as a wrong password.
+func (s *Server) checkAccount(name, password string) (Account, bool) {
 	if readPasswordHash(s.opt.PasswordFile) == "" {
-		return Account{}, false, false
+		return Account{}, false
 	}
 	all, err := LoadAccounts(s.opt.PasswordFile)
 	if err != nil {
 		s.opt.Logf("dashboard: %v", err)
 	}
 	i := slices.IndexFunc(all, func(a Account) bool { return a.Name == name })
-	hash := dummyHash()
+	acct, hash := Account{}, dummyHash()
 	if i >= 0 && all[i].Hash != "" {
 		acct, hash = all[i], all[i].Hash
 	}
-	if !s.reserve(ip) {
-		return Account{}, false, true
-	}
 	s.checking <- struct{}{}
-	ok = checkPassword(hash, password) && acct.Name != ""
+	ok := checkPassword(hash, password) && acct.Name != ""
 	<-s.checking
-	s.release(ip, ok)
 	if !ok {
-		s.opt.Logf("dashboard: wrong password from %s", ip)
+		s.opt.Logf("dashboard: wrong password from an attempt for %q", name)
 		time.Sleep(time.Second)
-		return Account{}, false, false
+		return Account{}, false
 	}
-	return acct, true, false
+	return acct, true
 }
 
 // dummyHash is checked for a name that has no account, so that a wrong name takes as long as a wrong password. Made on
@@ -502,25 +517,23 @@ type loginView struct {
 	NeedCode          bool // the account has two-factor sign-in: ask for its code
 }
 
-// secondFactor checks an account's two-factor code (or one of its recovery codes) typed at ip, within the same limits
-// as passwords.
-func (s *Server) secondFactor(ip string, a Account, code string) (ok, locked bool) {
-	if !s.reserve(ip) {
-		return false, true
-	}
+// secondFactor checks an account's two-factor code, or one of its recovery codes; the caller holds the reserve that
+// counts it. Under s.mu, so two logins at once cannot both use the same code.
+func (s *Server) secondFactor(a Account, code string) bool {
 	s.mu.Lock()
 	step := checkTOTP(a.TOTP, code, time.Now(), s.totpLast[a.Name])
-	if step > 0 {
+	ok := step > 0
+	if ok {
 		s.totpLast[a.Name] = step
+	} else if len(strings.ReplaceAll(code, " ", "")) != 6 {
+		ok = useRecoveryCode(s.opt.PasswordFile, a.Name, code)
 	}
 	s.mu.Unlock()
-	ok = step > 0 || strings.Contains(code, "-") && useRecoveryCode(s.opt.PasswordFile, a.Name, code)
-	s.release(ip, ok)
 	if !ok {
-		s.opt.Logf("dashboard: wrong two-factor code for %s from %s", a.Name, ip)
+		s.opt.Logf("dashboard: wrong two-factor code for %s", a.Name)
 		time.Sleep(time.Second)
 	}
-	return ok, false
+	return ok
 }
 
 // safeNext is where to go after logging in: a path on this site, or "/". Browsers drop tabs and line breaks from a
@@ -567,30 +580,39 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	view := loginView{Next: next, Name: r.PostForm.Get("name")}
 	ip := clientIP(r)
-	ok, locked := false, false
+	ok := false
 	var acct Account
-	if readPasswordHash(s.opt.PasswordFile) == "" {
-		view.NoPassword = true
-	} else if acct, ok, locked = s.tryAccount(ip, name, r.PostForm.Get("password")); locked {
-		view.Error = "Too many wrong passwords. Try again in a few minutes."
-	} else if !ok {
-		view.Error = "Wrong name or password."
-	}
+	// One reserve covers the password and the code: only both right clears the address's wrong tries, so knowing the
+	// password does not let anyone guess codes without end. A right password still waiting for its code neither
+	// clears nor counts.
 	switch {
-	case ok && acct.TOTP != "":
+	case readPasswordHash(s.opt.PasswordFile) == "":
+		view.NoPassword = true
+	case !s.reserve(ip):
+		view.Error = "Too many wrong tries. Try again in a few minutes."
+	default:
+		var pwOK bool
+		acct, pwOK = s.checkAccount(name, r.PostForm.Get("password"))
 		code := strings.TrimSpace(r.PostForm.Get("code"))
-		view.NeedCode = true
-		if code == "" {
-			ok, view.Error = false, "Enter the code from your authenticator app, or one of your recovery codes."
-		} else if ok2, locked2 := s.secondFactor(ip, acct, code); !ok2 {
-			ok, view.Error = false, "That code is not right, or was already used. Type the password and a new code."
-			if locked2 {
-				view.Error = "Too many wrong tries. Try again in a few minutes."
-			}
+		switch {
+		case !pwOK:
+			view.Error = "Wrong name or password."
+		case acct.TOTP != "" && code == "":
+			view.NeedCode, view.Error = true, "Enter the code from your authenticator app, or one of your recovery codes."
+			s.unreserve(ip)
+			goto done
+		case acct.TOTP != "" && !s.secondFactor(acct, code):
+			view.NeedCode, view.Error = true, "That code is not right, or was already used. Type the password and a new code."
+		case acct.TOTP == "" && s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor():
+			view.Error = "This station requires two-factor sign-in, and the " + acct.Name + " account has not set it up. On the radio computer, run: hamstack dashboard user 2fa " + acct.Name
+			s.unreserve(ip)
+			goto done
+		default:
+			ok = true
 		}
-	case ok && s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor():
-		ok, view.Error = false, "This station requires two-factor sign-in, and the "+acct.Name+" account has not set it up. On the radio computer, run: hamstack dashboard user 2fa "+acct.Name
+		s.release(ip, ok)
 	}
+done:
 	if ok {
 		b := make([]byte, 32)
 		if _, err := rand.Read(b); err != nil {

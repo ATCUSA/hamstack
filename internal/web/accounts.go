@@ -60,11 +60,12 @@ func LoadAccounts(pwFile string) ([]Account, error) {
 		return []Account{owner}, nil
 	}
 	if err != nil {
-		return nil, err
+		return []Account{owner}, err
 	}
 	var f accountsFile
 	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("%s is not valid: %w (fix or remove it; the owner's password still works)", accountsPath(pwFile), err)
+		// The owner alone, with the error: the owner's password keeps working while the file is fixed.
+		return []Account{owner}, fmt.Errorf("%s is not valid: %w (fix or remove it; the owner's password still works)", accountsPath(pwFile), err)
 	}
 	out := []Account{owner}
 	for _, a := range f.Accounts {

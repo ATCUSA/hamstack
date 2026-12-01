@@ -115,8 +115,7 @@ func (s *Server) saveSessionsLocked() {
 func (s *Server) dropStaleLoginsLocked() {
 	all, err := LoadAccounts(s.opt.PasswordFile)
 	if err != nil {
-		s.opt.Logf("dashboard: %v", err)
-		return // a broken accounts file must not end the owner's logins; the owner fixes it
+		s.opt.Logf("dashboard: %v", err) // the owner alone is left: other accounts' logins end until it is fixed
 	}
 	prints := map[string]string{}
 	for _, a := range all {
@@ -171,6 +170,18 @@ func needs(min Level, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if a := requestAccount(r); !a.Level.AtLeast(min) {
 			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot do this: it needs an account with the %s level or higher (ask the station's owner)", a.Name, min))
+			return
+		}
+		next(w, r)
+	}
+}
+
+// ownerScreens keeps the browser console (a shell as this computer's user, who owns the password and account files)
+// and the whole desktop to owner accounts: with either, any account could make itself the owner.
+func ownerScreens(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if n := r.PathValue("name"); n == "console" || n == "desktop" {
+			needs(Owner, next)(w, r)
 			return
 		}
 		next(w, r)

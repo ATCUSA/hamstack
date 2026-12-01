@@ -265,3 +265,69 @@ func TestTwoFactorLogin(t *testing.T) {
 		t.Errorf("required and not set up: %d", got)
 	}
 }
+
+// Knowing the password must not allow guessing codes without end: wrong codes lock the address like wrong passwords.
+func TestWrongCodesLockLikeWrongPasswords(t *testing.T) {
+	_, ts, pwf := accountsSetup(t, map[string]Level{"k0club": Member})
+	secret, _ := NewTOTPSecret()
+	if err := SetAccountTwoFactor(pwf, "k0club", secret, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range failLimit {
+		loginCode(t, ts, "k0club", "k0club-pass", "000000")
+	}
+	code, _ := TOTPCode(secret, time.Now())
+	if got := loginCode(t, ts, "k0club", "k0club-pass", code); got != http.StatusUnauthorized {
+		t.Errorf("after %d wrong codes even the right one is not checked: %d", failLimit, got)
+	}
+}
+
+func TestTheConsoleAndDesktopAreForOwners(t *testing.T) {
+	_, ts, _ := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
+	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	admin, _ := loginAs(t, ts, "k1abc", "k1abc-pass")
+	owner, _ := loginAs(t, ts, "", "owner-pass")
+	for _, p := range []string{"/vnc/console", "/vnc/desktop", "/ws/console", "/ws/desktop"} {
+		for who, c := range map[string]*http.Client{"member": member, "admin": admin} {
+			if got := get(t, ts, c, p); got != http.StatusForbidden {
+				t.Errorf("%s opens %s: %d", who, p, got)
+			}
+		}
+		if got := get(t, ts, owner, p); got == http.StatusForbidden {
+			t.Errorf("the owner is refused %s", p)
+		}
+	}
+	if got := get(t, ts, member, "/vnc/wsjtx"); got == http.StatusForbidden {
+		t.Error("a member opens radio programs")
+	}
+}
+
+func TestABrokenAccountsFileLeavesTheOwnerIn(t *testing.T) {
+	_, ts, pwf := accountsSetup(t, map[string]Level{"k0club": Member})
+	if err := os.WriteFile(accountsPath(pwf), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := LoadAccounts(pwf); err == nil || len(all) != 1 || all[0].Name != OwnerName {
+		t.Errorf("the owner alone, and the error: %+v %v", all, err)
+	}
+	if _, code := loginAs(t, ts, "", "owner-pass"); code != http.StatusSeeOther {
+		t.Errorf("the owner logs in: %d", code)
+	}
+	if _, code := loginAs(t, ts, "k0club", "k0club-pass"); code != http.StatusUnauthorized {
+		t.Errorf("an account the file no longer holds: %d", code)
+	}
+	if err := AddAccount(pwf, "k0eoc", Member, "k0eoc-pass"); err == nil {
+		t.Error("a broken file is not written over (it would lose the accounts in it)")
+	}
+}
+
+func TestOnlyAnOwnerExposesTheStation(t *testing.T) {
+	_, ts, _ := accountsSetup(t, map[string]Level{"k1abc": Admin})
+	admin, _ := loginAs(t, ts, "k1abc", "k1abc-pass")
+	if got := manage(t, ts, admin, `{"action":"network.access","id":"pat","value":"all","confirm":true,"current":"k1abc-pass"}`); got != http.StatusForbidden {
+		t.Errorf("an admin widens access: %d", got)
+	}
+	if got := manage(t, ts, admin, `{"action":"network.access","id":"pat","value":"local","confirm":true}`); got != http.StatusOK {
+		t.Errorf("narrowing it makes nothing more exposed: %d", got)
+	}
+}

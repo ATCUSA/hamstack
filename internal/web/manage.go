@@ -35,6 +35,8 @@ func ownerOnly(r ManagementRequest) bool {
 		return r.Value == "on"
 	case "data2g.password": // Data2G's page changes its settings and can key the radio
 		return true
+	case "network.access", "station.access": // reaching a port from beyond this computer exposes the station
+		return r.Value != "local"
 	case "setting.set":
 		switch {
 		case r.ID == "ui": // Mercury's page on the network, with no password

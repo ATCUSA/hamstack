@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/ATCUSA/hamstack/internal/config"
 	"github.com/ATCUSA/hamstack/internal/web"
 	"github.com/charmbracelet/x/term"
 )
@@ -35,6 +36,9 @@ func cmdDashboardUser(args []string) error {
 	}
 	stdin := slices.Contains(args, "--stdin")
 	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--stdin" })
+	if len(args) > 1 {
+		args[1] = strings.ToLower(args[1]) // names are not case-sensitive
+	}
 	switch {
 	case args[0] == "list" && len(args) == 1:
 		all, err := web.LoadAccounts(pwf)
@@ -78,7 +82,10 @@ func cmdDashboardUser(args []string) error {
 		fmt.Printf("password changed for %s (its logins end within seconds)\n", args[1])
 		return nil
 	case args[0] == "2fa" && len(args) == 3 && args[2] == "off":
-		if err := web.SetAccountTwoFactor(pwf, strings.ToLower(args[1]), "", nil); err != nil {
+		if cfg, err := config.Load(); err == nil && cfg.Web != nil && cfg.Web.TwoFactor {
+			fmt.Printf("note: two-factor sign-in is required on this station, so %s cannot log in to the dashboard until it sets it up again (hamstack dashboard user 2fa %s)\n", args[1], args[1])
+		}
+		if err := web.SetAccountTwoFactor(pwf, args[1], "", nil); err != nil {
 			return err
 		}
 		fmt.Printf("two-factor sign-in is off for %s\n", args[1])

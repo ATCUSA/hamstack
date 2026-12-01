@@ -118,7 +118,9 @@ read it in the dashboard. Station logs for served agencies often need exactly th
    levels, logins that end per account, two-factor sign-in and its "required" setting, managed from the CLI
    (`hamstack dashboard user`; see [remote-access.md](remote-access.md)). Built too (2b, first part): the Accounts tab
    in Settings for managing accounts and setting up two-factor from the dashboard (a QR code, the key and an
-   `otpauth://` link). Next: groups and per-profile grants.
+   `otpauth://` link). Groups and per-profile grants built too ("view" and "operate"; `hamstack dashboard
+   access`), enforced from one table of every dashboard route, where a route without a rule is refused. "Compose"
+   (Pat's mail without connecting) and "manage" wait until something can enforce them.
 3. **Radio lock and access requests,** including the forced unlock and the audit log.
 4. **System install:** `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
    socket for linked Linux users, and moving a user install into it.

@@ -32,10 +32,23 @@ The dashboard password is the **owner** account. On a station with one person no
 and log in with the password. For more people, add accounts (`hamstack dashboard user add NAME`, member by default),
 each with its own password, kept hashed in `accounts.json` beside the password file (readable by you only):
 
-- **member:** sees the station, opens programs and operates the radio, but changes no settings.
+- **member:** sees the station; operates only what it is granted (below), and changes no settings.
 - **admin:** also changes settings and runs installs.
 - **owner:** also makes the owner-only changes above, after typing their own password again, and is the only one
   who opens the browser console or the whole desktop (with either, anyone could make themselves the owner).
+
+**What a member may operate** is given per profile, to an account or a group (`hamstack dashboard access`):
+
+    hamstack dashboard access group eoc k0club k0eoc      # a group and its members
+    hamstack dashboard access grant @eoc rig:hf operate   # its radio, modems and programs
+    hamstack dashboard access grant k0club station:k0club operate   # that station's Pat page
+    hamstack dashboard access list
+
+A profile is `rig:ID`, `station:ID`, or `*` for everything. "Operate" is what can make the radio transmit: rig control
+(frequency, mode, tune), starting and stopping a rig's services, ardopcf's screen, Data2G's page for that rig, and
+Pat's page for that station. A radio program (WSJT-X, JS8Call, fldigi) and the other programs need it on every
+active rig, since opening a radio program stops every rig's HF modem. Without a grant a member only watches. Anyone
+logged in may stop a transmission. A grant on a rig or station that no longer exists does nothing.
 
 Changing an account's password, or removing it, ends that account's logins within seconds; other accounts stay
 logged in. Settings, **Accounts** in the dashboard: everyone changes their own password and sets up two-factor

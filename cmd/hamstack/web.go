@@ -45,6 +45,7 @@ const webUsage = `usage:
   hamstack dashboard on --desktop             also install whole-desktop sharing
   hamstack dashboard password                 set the dashboard password (asked on the terminal)
   hamstack dashboard user list|add|level|password|remove    accounts for more people (hamstack dashboard user)
+  hamstack dashboard access list|grant|revoke|group         what members may operate (hamstack dashboard access)
   hamstack dashboard off                      stop the dashboard and the apps opened from it
   hamstack app list|open APP|close APP  desktop programs in the browser
   hamstack app repair                  fix programs hamstack built that crash for want of an executable stack (WSJT-X's jt9)`
@@ -165,6 +166,8 @@ func cmdWeb(args []string) error {
 		return webPassword()
 	case "user":
 		return cmdDashboardUser(args[1:])
+	case "access":
+		return cmdDashboardAccess(args[1:])
 	case "serve": // run by the hamstack-web unit
 		return webServe()
 	}

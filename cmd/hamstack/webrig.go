@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -563,7 +564,7 @@ func (webBackend) ModemPages() []web.ModemPage {
 	if st, ok := cfg.ActiveStation(); ok && cfg.PatRelayed() {
 		if _, p, err := net.SplitHostPort(st.HTTPAddr); err == nil {
 			if n, err := strconv.Atoi(p); err == nil {
-				out = append(out, web.ModemPage{Name: "pat", Title: "Pat (" + st.Callsign + ")", Port: config.PatPagePort(n), Target: n})
+				out = append(out, web.ModemPage{Name: "pat", Title: "Pat (" + st.Callsign + ")", Port: config.PatPagePort(n), Target: n, Profiles: []string{"station:" + st.ID}})
 			}
 		}
 	}
@@ -575,7 +576,7 @@ func (webBackend) ModemPages() []web.ModemPage {
 			continue
 		}
 		_, _, _, page := config.Data2GPorts(r)
-		out = append(out, web.ModemPage{Name: "data2g@" + r.ID, Title: "Data2G (" + rigLabel(r) + ")", Port: config.Data2GPagePort(r), Target: page})
+		out = append(out, web.ModemPage{Name: "data2g@" + r.ID, Title: "Data2G (" + rigLabel(r) + ")", Port: config.Data2GPagePort(r), Target: page, Profiles: []string{"rig:" + r.ID}})
 	}
 	return out
 }
@@ -605,4 +606,33 @@ func (webBackend) ArdopScreen(rigID string) (int, bool) {
 		return 0, false
 	}
 	return config.ArdopGUIPort(*r), true
+}
+
+// ProfilesOf is what a service or a program affects, for the dashboard's grants (docs/multi-user.md): a member needs a
+// grant to operate each of them. A rig's services are that rig's; Pat is the active station's; gpsd has no radio. A
+// radio program counts as using every active rig, because opening one stops every rig's HF modem (owner's decision
+// 2026-12-01), and so do the other programs, which can key a radio too (FLRig, Xastir through Direwolf).
+func (webBackend) ProfilesOf(kind, name string) []string {
+	cfg := loadCfg()
+	if kind == "service" {
+		svcKind, id, _ := strings.Cut(name, "@")
+		switch {
+		case id != "":
+			if _, ok := cfg.RigByIDValue(id); ok {
+				return []string{"rig:" + id}
+			}
+		case svcKind == "pat":
+			if st, ok := cfg.ActiveStation(); ok {
+				return []string{"station:" + st.ID}
+			}
+		case svcKind == "gpsd":
+			return nil
+		}
+		return []string{"*"}
+	}
+	var out []string
+	for _, r := range cfg.ActiveRigs() {
+		out = append(out, "rig:"+r.ID)
+	}
+	return out
 }

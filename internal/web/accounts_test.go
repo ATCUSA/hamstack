@@ -297,8 +297,8 @@ func TestTheConsoleAndDesktopAreForOwners(t *testing.T) {
 			t.Errorf("the owner is refused %s", p)
 		}
 	}
-	if got := get(t, ts, member, "/vnc/wsjtx"); got == http.StatusForbidden {
-		t.Error("a member opens radio programs")
+	if got := get(t, ts, member, "/vnc/wsjtx"); got != http.StatusForbidden {
+		t.Errorf("a member with no grant opens no radio programs: %d", got)
 	}
 }
 
@@ -361,7 +361,7 @@ func post(t *testing.T, ts *httptest.Server, c *http.Client, path string) int {
 }
 
 func TestMembersChangeNoSettingsThroughServicesOrApps(t *testing.T) {
-	_, ts, _ := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
+	_, ts, pwf := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
 	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
 	admin, _ := loginAs(t, ts, "k1abc", "k1abc-pass")
 	for _, p := range []string{"/api/service/pat/enable", "/api/service/pat/disable", "/api/service/web/stop", "/api/service/web/restart", "/api/app/wsjtx/enable"} {
@@ -372,7 +372,16 @@ func TestMembersChangeNoSettingsThroughServicesOrApps(t *testing.T) {
 			t.Errorf("admin %s refused", p)
 		}
 	}
+	if got := post(t, ts, member, "/api/service/pat/start"); got != http.StatusForbidden {
+		t.Errorf("a member with no grant only watches: %d", got)
+	}
+	if err := SetGrant(pwf, "k0club", "*", Operate); err != nil {
+		t.Fatal(err)
+	}
 	if got := post(t, ts, member, "/api/service/pat/start"); got == http.StatusForbidden {
-		t.Error("a member still starts a service")
+		t.Error("granted, it starts a service")
+	}
+	if got := post(t, ts, member, "/api/service/pat/enable"); got != http.StatusForbidden {
+		t.Errorf("but a grant to operate changes no settings: %d", got)
 	}
 }

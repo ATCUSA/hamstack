@@ -198,60 +198,146 @@ func New(be Backend, o Options) *Server {
 // Handler is the dashboard's HTTP handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /logo.svg", icon("logo.svg", "image/svg+xml"))
-	mux.HandleFunc("GET /favicon.svg", icon("logo.svg", "image/svg+xml"))
-	mux.HandleFunc("GET /favicon.ico", icon("favicon.ico", "image/x-icon"))
-	mux.HandleFunc("GET /apple-touch-icon.png", icon("apple-touch-icon.png", "image/png"))
-	mux.HandleFunc("GET /login", s.loginPage)
-	mux.HandleFunc("POST /login", s.login)
-	mux.HandleFunc("POST /logout", s.logout)
+	for _, rt := range s.routes() {
+		mux.HandleFunc(rt.pattern, s.guard(rt.rule, rt.handler))
+	}
+	return securityHeaders(mux)
+}
+
+// route is one of the dashboard's addresses and the rule for who may use it. Every route names its rule: a rule
+// left empty refuses everyone, so a route added without thinking about access is closed, not open.
+type route struct {
+	pattern string
+	rule    rule
+	handler http.HandlerFunc
+}
+
+// rule is who may use a route: anyone (public), a logged-in account of at least level min, and, for what can make
+// the radio transmit, an account allowed to operate every profile operate returns (owners and admins always are).
+type rule struct {
+	public  bool
+	min     Level
+	operate func(*http.Request) []string
+}
+
+var (
+	public = rule{public: true}
+	view   = rule{min: Member}
+	admin  = rule{min: Admin}
+	owner  = rule{min: Owner}
+)
+
+func operating(profiles func(*http.Request) []string) rule {
+	return rule{min: Member, operate: profiles}
+}
+
+// rigOf is the rig a route names in its path.
+func rigOf(param string) func(*http.Request) []string {
+	return func(r *http.Request) []string { return []string{"rig:" + r.PathValue(param)} }
+}
+
+func (s *Server) routes() []route {
+	services := func(r *http.Request) []string { return s.profilesOf("service", r.PathValue("name")) }
+	programs := func(r *http.Request) []string { return s.profilesOf("app", r.PathValue("name")) }
+	out := []route{
+		{"GET /logo.svg", public, icon("logo.svg", "image/svg+xml")},
+		{"GET /favicon.svg", public, icon("logo.svg", "image/svg+xml")},
+		{"GET /favicon.ico", public, icon("favicon.ico", "image/x-icon")},
+		{"GET /apple-touch-icon.png", public, icon("apple-touch-icon.png", "image/png")},
+		{"GET /login", public, s.loginPage},
+		{"POST /login", public, s.login},
+		{"POST /logout", public, s.logout},
+		{"GET /api/state", view, s.state},
+		{"GET /api/manage", view, s.management},
+		{"POST /api/manage", admin, s.action(s.management)},
+		{"GET /api/accounts", view, s.accountsGet},
+		{"POST /api/accounts", view, s.action(s.accountsPost)}, // each action checks its own rules
+		{"POST /api/service/{name}/{verb}", operating(services), s.action(s.control)},
+		{"POST /api/app/{name}/close", operating(programs), s.action(s.closeApp)},
+		{"POST /api/app/{name}/{verb}", operating(programs), s.action(s.appVerb)},
+		{"GET /apps/{name}", view, s.appPageView},
+		{"GET /api/apps/{name}", view, s.appPageData},
+		{"GET /api/jobs", view, s.jobList},
+		{"GET /api/jobs/{id}", view, s.jobGet},
+		{"POST /api/jobs/{id}/cancel", admin, s.action(s.jobCancel)},
+		{"GET /api/logs/{name}", view, s.logsGet},
+		{"POST /api/desktop/close", owner, s.action(s.closeDesktop)},
+		{"GET /api/rigs", view, s.rigStates},
+		{"GET /api/radio", view, s.radioData},
+		{"POST /api/radio/{id}/level", operating(rigOf("id")), s.action(s.radioLevel)},
+		{"POST /api/radio/{id}/setup", operating(rigOf("id")), s.action(s.radioSetup)},
+		{"POST /api/rig/{id}/set", operating(rigOf("id")), s.action(s.rigSet)},
+		{"POST /api/rig/{id}/tune", operating(rigOf("id")), s.action(s.rigTune)},
+		{"POST /api/rig/{id}/abort", view, s.action(s.rigAbort)}, // stopping a transmission makes nothing more dangerous
+		{"GET /vnc/{name}", operating(programs), ownerScreens(s.vnc)},
+		{"GET /ws/{name}", operating(programs), ownerScreens(s.ws)},
+		{"GET /ardop/{rig}/{$}", operating(rigOf("rig")), s.ardopFile("/")}, // ardopcf's screen has buttons that make it send
+		{"GET /ardop/{rig}/webgui.js", operating(rigOf("rig")), s.ardopFile("/webgui.js")},
+		{"GET /ardop/{rig}/ws", operating(rigOf("rig")), s.ardopWS},
+		{"GET /xara/{rig}/{$}", view, s.xaraFile}, // xara's screen is shown, not used: no input reaches xara
+		{"GET /xara/{rig}/ws", view, s.xaraWS},
+		{"GET /xara/{rig}/{file}", view, s.xaraFile},
+		{"GET /novnc/", view, func(w http.ResponseWriter, r *http.Request) {
+			dir := s.noVNCDir()
+			if dir == "" {
+				http.NotFound(w, r)
+				return
+			}
+			http.StripPrefix("/novnc/", http.FileServer(http.Dir(dir))).ServeHTTP(w, r)
+		}},
+	}
 	for _, p := range pagesList {
 		path := "GET " + p.Path
 		if p.Path == "/" {
 			path = "GET /{$}"
 		}
-		mux.HandleFunc(path, s.auth(s.page(p)))
+		out = append(out, route{path, view, s.page(p)})
 	}
-	mux.HandleFunc("GET /api/state", s.auth(s.state))
-	mux.HandleFunc("GET /api/manage", s.auth(s.management))
-	mux.HandleFunc("POST /api/manage", s.auth(s.action(needs(Admin, s.management))))
-	mux.HandleFunc("GET /api/accounts", s.auth(s.accountsGet))
-	mux.HandleFunc("POST /api/accounts", s.auth(s.action(s.accountsPost)))
-	mux.HandleFunc("POST /api/service/{name}/{verb}", s.auth(s.action(s.control)))
-	mux.HandleFunc("POST /api/app/{name}/close", s.auth(s.action(s.closeApp)))
-	mux.HandleFunc("POST /api/app/{name}/{verb}", s.auth(s.action(s.appVerb)))
-	mux.HandleFunc("GET /apps/{name}", s.auth(s.appPageView))
-	mux.HandleFunc("GET /api/apps/{name}", s.auth(s.appPageData))
-	mux.HandleFunc("GET /api/jobs", s.auth(s.jobList))
-	mux.HandleFunc("GET /api/jobs/{id}", s.auth(s.jobGet))
-	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.auth(s.action(needs(Admin, s.jobCancel))))
-	mux.HandleFunc("GET /api/logs/{name}", s.auth(s.logsGet))
-	mux.HandleFunc("POST /api/desktop/close", s.auth(s.action(s.closeDesktop)))
-	mux.HandleFunc("GET /api/rigs", s.auth(s.rigStates))
-	mux.HandleFunc("GET /api/radio", s.auth(s.radioData))
-	mux.HandleFunc("POST /api/radio/{id}/level", s.auth(s.action(s.radioLevel)))
-	mux.HandleFunc("POST /api/radio/{id}/setup", s.auth(s.action(s.radioSetup)))
-	mux.HandleFunc("POST /api/rig/{id}/set", s.auth(s.action(s.rigSet)))
-	mux.HandleFunc("POST /api/rig/{id}/tune", s.auth(s.action(s.rigTune)))
-	mux.HandleFunc("POST /api/rig/{id}/abort", s.auth(s.action(s.rigAbort)))
-	mux.HandleFunc("GET /vnc/{name}", s.auth(ownerScreens(s.vnc)))
-	mux.HandleFunc("GET /ws/{name}", s.auth(ownerScreens(s.ws)))
-	mux.HandleFunc("GET /ardop/{rig}/{$}", s.auth(s.ardopFile("/")))
-	mux.HandleFunc("GET /ardop/{rig}/webgui.js", s.auth(s.ardopFile("/webgui.js")))
-	mux.HandleFunc("GET /ardop/{rig}/ws", s.auth(s.ardopWS))
-	mux.HandleFunc("GET /xara/{rig}/{$}", s.auth(s.xaraFile))
-	mux.HandleFunc("GET /xara/{rig}/ws", s.auth(s.xaraWS))
-	mux.HandleFunc("GET /xara/{rig}/{file}", s.auth(s.xaraFile))
-	mux.HandleFunc("GET /novnc/", s.auth(func(w http.ResponseWriter, r *http.Request) {
-		dir := s.noVNCDir()
-		if dir == "" {
-			http.NotFound(w, r)
+	return out
+}
+
+// guard applies a route's rule.
+func (s *Server) guard(rl rule, next http.HandlerFunc) http.HandlerFunc {
+	if rl.public {
+		return next
+	}
+	if rl.min.rank() == 0 {
+		return func(w http.ResponseWriter, r *http.Request) { http.Error(w, "forbidden", http.StatusForbidden) }
+	}
+	return s.auth(func(w http.ResponseWriter, r *http.Request) {
+		a := requestAccount(r)
+		if !a.Level.AtLeast(rl.min) {
+			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot do this: it needs an account with the %s level or higher (ask the station's owner)", a.Name, rl.min))
 			return
 		}
-		http.StripPrefix("/novnc/", http.FileServer(http.Dir(dir))).ServeHTTP(w, r)
-	}))
+		if rl.operate != nil && !s.mayOperateNow(a, rl.operate(r)) {
+			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account may only watch here: operating it needs a grant from an admin (Settings, Accounts)", a.Name))
+			return
+		}
+		next(w, r)
+	})
+}
 
-	return securityHeaders(mux)
+// mayOperateNow is mayOperate with the station's current groups and grants.
+func (s *Server) mayOperateNow(a Account, profiles []string) bool {
+	groups, grants, err := LoadAccess(s.opt.PasswordFile)
+	if err != nil {
+		s.opt.Logf("dashboard: %v", err)
+	}
+	return mayOperate(a, groups, grants, profiles)
+}
+
+// Profiles is implemented by a backend that knows which profiles ("rig:ID", "station:ID") a service or a program
+// affects. Without it, operating anything needs a grant on every profile ("*").
+type Profiles interface {
+	ProfilesOf(kind, name string) []string // kind is "service" or "app"
+}
+
+func (s *Server) profilesOf(kind, name string) []string {
+	if p, ok := s.be.(Profiles); ok {
+		return p.ProfilesOf(kind, name)
+	}
+	return []string{"*"}
 }
 
 // ListenAndServe serves the dashboard over HTTPS. A renewed certificate is picked up on the next connection,

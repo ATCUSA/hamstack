@@ -29,6 +29,8 @@ type ModemPage struct {
 	Title  string // "Data2G (hf)"
 	Port   int
 	Target int
+	// Profiles are what the page operates ("station:ID" for Pat, "rig:ID" for a modem): a member needs a grant on them.
+	Profiles []string
 }
 
 // ModemPages is implemented by a backend whose modems have pages to serve this way.
@@ -86,6 +88,10 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>%s</title>"+
 				"<p>%s's page is shown to the hamstack dashboard's logins only. <a href=\"%s\">Log in to the dashboard</a>, then come back to this page.</p>",
 				html.EscapeString(p.Title), html.EscapeString(p.Title), html.EscapeString(dash))
+			return
+		}
+		if a := s.accountOf(r); !s.mayOperateNow(a, p.Profiles) {
+			http.Error(w, p.Title+"'s page can make the radio transmit: the "+a.Name+" account needs a grant to operate it (ask an admin: Settings, Accounts)", http.StatusForbidden)
 			return
 		}
 		if (r.Method != http.MethodGet && r.Method != http.MethodHead || isUpgrade(r)) && (!sameOrigin(r) || isUpgrade(r) && r.Header.Get("Origin") == "") {

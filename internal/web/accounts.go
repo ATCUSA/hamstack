@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Accounts (docs/multi-user.md, phase 2). The owner account, named "owner", is the dashboard password a single-user
@@ -46,6 +47,47 @@ type Account struct {
 
 type accountsFile struct {
 	Accounts []Account `json:"accounts"`
+	Groups   []Group   `json:"groups,omitempty"`
+	Grants   []Grant   `json:"grants,omitempty"`
+}
+
+// Group is a named set of accounts, so access can be given to all of them at once.
+type Group struct {
+	Name    string   `json:"name"`
+	Members []string `json:"members"`
+}
+
+// Grant gives an account, or a group ("@name"), access to a profile: "rig:ID", "station:ID", or "*" for all of them.
+// Owners and admins have every access already; a member has view access alone until granted more.
+type Grant struct {
+	To      string `json:"to"`
+	Profile string `json:"profile"`
+	Level   Access `json:"level"`
+}
+
+// Access is what a grant allows on its profile. "view" is what every member has; "operate" lets it take the radio:
+// connect, transmit, tune, change frequency, start and stop its modems and programs.
+type Access string
+
+const (
+	View    Access = "view"
+	Operate Access = "operate"
+)
+
+// readAccountsFile is the whole file, or an empty one when it does not exist.
+func readAccountsFile(pwFile string) (accountsFile, error) {
+	var f accountsFile
+	b, err := os.ReadFile(accountsPath(pwFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return f, nil
+	}
+	if err != nil {
+		return f, err
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		return accountsFile{}, fmt.Errorf("%s is not valid: %w (fix or remove it; the owner's password still works)", accountsPath(pwFile), err)
+	}
+	return f, nil
 }
 
 var accountName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
@@ -55,17 +97,9 @@ func accountsPath(pwFile string) string { return filepath.Join(filepath.Dir(pwFi
 // LoadAccounts returns every account, the owner first. A missing accounts.json is a station with the owner alone.
 func LoadAccounts(pwFile string) ([]Account, error) {
 	owner := Account{Name: OwnerName, Level: Owner, Hash: readPasswordHash(pwFile)}
-	b, err := os.ReadFile(accountsPath(pwFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return []Account{owner}, nil
-	}
+	f, err := readAccountsFile(pwFile)
 	if err != nil {
-		return []Account{owner}, err
-	}
-	var f accountsFile
-	if err := json.Unmarshal(b, &f); err != nil {
-		// The owner alone, with the error: the owner's password keeps working while the file is fixed.
-		return []Account{owner}, fmt.Errorf("%s is not valid: %w (fix or remove it; the owner's password still works)", accountsPath(pwFile), err)
+		return []Account{owner}, err // the owner alone: its password keeps working while the file is fixed
 	}
 	out := []Account{owner}
 	for _, a := range f.Accounts {
@@ -83,7 +117,11 @@ func LoadAccounts(pwFile string) ([]Account, error) {
 
 // saveAccounts writes every account but the owner, privately and atomically.
 func saveAccounts(pwFile string, all []Account) error {
-	var f accountsFile
+	f, err := readAccountsFile(pwFile)
+	if err != nil {
+		return err // never written over: it would lose what it holds
+	}
+	f.Accounts = nil
 	for _, a := range all {
 		if a.Name == OwnerName {
 			if a.TOTP != "" || len(a.Recovery) > 0 {
@@ -93,6 +131,11 @@ func saveAccounts(pwFile string, all []Account) error {
 		}
 		f.Accounts = append(f.Accounts, a)
 	}
+	return writeAccountsFile(pwFile, f)
+}
+
+// writeAccountsFile writes the file privately and atomically.
+func writeAccountsFile(pwFile string, f accountsFile) error {
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
@@ -144,8 +187,17 @@ func AddAccount(pwFile, name string, level Level, password string) error {
 
 // RemoveAccount deletes an account; its logins end within seconds. The owner account cannot be removed.
 func RemoveAccount(pwFile, name string) error {
-	return changeAccount(pwFile, name, func(all []Account, i int) ([]Account, error) {
+	if err := changeAccount(pwFile, name, func(all []Account, i int) ([]Account, error) {
 		return slices.Delete(all, i, i+1), nil
+	}); err != nil {
+		return err
+	}
+	return editAccess(pwFile, func(f *accountsFile) error { // its grants and group places go with it
+		f.Grants = slices.DeleteFunc(f.Grants, func(g Grant) bool { return g.To == name })
+		for i := range f.Groups {
+			f.Groups[i].Members = slices.DeleteFunc(f.Groups[i].Members, func(m string) bool { return m == name })
+		}
+		return nil
 	})
 }
 
@@ -239,4 +291,111 @@ func editAccount(pwFile, name string, edit func(*Account)) error {
 	}
 	edit(&all[i])
 	return saveAccounts(pwFile, all)
+}
+
+// LoadAccess is the groups and grants.
+func LoadAccess(pwFile string) ([]Group, []Grant, error) {
+	f, err := readAccountsFile(pwFile)
+	return f.Groups, f.Grants, err
+}
+
+func editAccess(pwFile string, edit func(*accountsFile) error) error {
+	f, err := readAccountsFile(pwFile)
+	if err != nil {
+		return err
+	}
+	if err := edit(&f); err != nil {
+		return err
+	}
+	return writeAccountsFile(pwFile, f)
+}
+
+var profileName = regexp.MustCompile(`^(\*|(rig|station):[A-Za-z0-9._-]{1,32})$`)
+
+// SetGrant gives to (an account, or "@group") access on profile, replacing what it had there.
+func SetGrant(pwFile, to, profile string, level Access) error {
+	if level != View && level != Operate {
+		return fmt.Errorf("%q is not an access level: use view or operate", level)
+	}
+	if !profileName.MatchString(profile) {
+		return fmt.Errorf("%q is not a profile: use rig:ID, station:ID or * (all of them)", profile)
+	}
+	all, err := LoadAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	return editAccess(pwFile, func(f *accountsFile) error {
+		if g, ok := strings.CutPrefix(to, "@"); ok {
+			if !slices.ContainsFunc(f.Groups, func(x Group) bool { return x.Name == g }) {
+				return fmt.Errorf("there is no group named %s", g)
+			}
+		} else if !slices.ContainsFunc(all, func(a Account) bool { return a.Name == to }) {
+			return fmt.Errorf("there is no account named %s", to)
+		}
+		f.Grants = slices.DeleteFunc(f.Grants, func(g Grant) bool { return g.To == to && g.Profile == profile })
+		f.Grants = append(f.Grants, Grant{To: to, Profile: profile, Level: level})
+		return nil
+	})
+}
+
+// RemoveGrant takes away what to was given on profile.
+func RemoveGrant(pwFile, to, profile string) error {
+	return editAccess(pwFile, func(f *accountsFile) error {
+		n := len(f.Grants)
+		f.Grants = slices.DeleteFunc(f.Grants, func(g Grant) bool { return g.To == to && g.Profile == profile })
+		if len(f.Grants) == n {
+			return fmt.Errorf("%s has no grant on %s", to, profile)
+		}
+		return nil
+	})
+}
+
+// SetGroup creates a group or replaces its members; with no members it removes the group and its grants.
+func SetGroup(pwFile, name string, members []string) error {
+	if !accountName.MatchString(name) {
+		return fmt.Errorf("%q cannot be a group name: use up to 32 lowercase letters, digits, dots, dashes or underscores", name)
+	}
+	all, err := LoadAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	for _, m := range members {
+		if !slices.ContainsFunc(all, func(a Account) bool { return a.Name == m }) {
+			return fmt.Errorf("there is no account named %s", m)
+		}
+	}
+	return editAccess(pwFile, func(f *accountsFile) error {
+		f.Groups = slices.DeleteFunc(f.Groups, func(g Group) bool { return g.Name == name })
+		if len(members) == 0 {
+			f.Grants = slices.DeleteFunc(f.Grants, func(g Grant) bool { return g.To == "@"+name })
+			return nil
+		}
+		f.Groups = append(f.Groups, Group{Name: name, Members: members})
+		return nil
+	})
+}
+
+// mayOperate reports whether an account may operate every one of profiles: owners and admins always; a member when a
+// grant to it, or to a group it is in, covers each one ("*" covers all). No profiles affected needs nothing.
+func mayOperate(a Account, groups []Group, grants []Grant, profiles []string) bool {
+	if a.Level.AtLeast(Admin) {
+		return true
+	}
+	if a.Level.rank() == 0 {
+		return false
+	}
+	mine := map[string]bool{a.Name: true}
+	for _, g := range groups {
+		if slices.Contains(g.Members, a.Name) {
+			mine["@"+g.Name] = true
+		}
+	}
+	for _, p := range profiles {
+		if !slices.ContainsFunc(grants, func(g Grant) bool {
+			return mine[g.To] && g.Level == Operate && (g.Profile == "*" || g.Profile == p)
+		}) {
+			return false
+		}
+	}
+	return true
 }

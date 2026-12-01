@@ -165,23 +165,12 @@ func requestAccount(r *http.Request) Account {
 	return a
 }
 
-// needs lets a request through only for an account of at least level min; auth must run first.
-func needs(min Level, next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if a := requestAccount(r); !a.Level.AtLeast(min) {
-			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot do this: it needs an account with the %s level or higher (ask the station's owner)", a.Name, min))
-			return
-		}
-		next(w, r)
-	}
-}
-
 // ownerScreens keeps the browser console (a shell as this computer's user, who owns the password and account files)
 // and the whole desktop to owner accounts: with either, any account could make itself the owner.
 func ownerScreens(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if n := r.PathValue("name"); n == "console" || n == "desktop" {
-			needs(Owner, next)(w, r)
+		if n := r.PathValue("name"); (n == "console" || n == "desktop") && !requestAccount(r).Level.AtLeast(Owner) {
+			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot open this: the console and the whole desktop are for owner accounts", requestAccount(r).Name))
 			return
 		}
 		next(w, r)

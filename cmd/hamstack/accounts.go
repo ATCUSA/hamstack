@@ -185,3 +185,64 @@ func enrollTwoFactor(pwf, name, secret string, in *bufio.Reader, out io.Writer, 
 	}
 	return fmt.Errorf("three wrong codes; nothing was changed")
 }
+
+const accessUsage = `usage:
+  hamstack dashboard access list                          groups, and what each account and group may operate
+  hamstack dashboard access grant WHO PROFILE operate|view
+                                                 WHO is an account or @group; PROFILE is rig:ID, station:ID or * (all)
+  hamstack dashboard access revoke WHO PROFILE           take a grant away
+  hamstack dashboard access group NAME [ACCOUNT...]      make a group or set its members (none: remove it and its grants)
+
+Owners and admins may do everything. A member watches until granted "operate" on a rig (its radio, modems and
+programs) or a station (its Pat); a radio program needs it on every rig, since opening one stops every rig's modem.`
+
+func cmdDashboardAccess(args []string) error {
+	pwf, err := webPasswordFile()
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 1 && args[0] == "list":
+		groups, grants, err := web.LoadAccess(pwf)
+		if err != nil {
+			return err
+		}
+		for _, g := range groups {
+			fmt.Printf("group %s: %s\n", g.Name, strings.Join(g.Members, ", "))
+		}
+		if len(grants) == 0 {
+			fmt.Println("no grants: members only watch (owners and admins may do everything)")
+		}
+		for _, g := range grants {
+			fmt.Printf("%s may %s %s\n", g.To, g.Level, g.Profile)
+		}
+		return nil
+	case len(args) == 4 && args[0] == "grant":
+		if err := web.SetGrant(pwf, strings.ToLower(args[1]), args[2], web.Access(args[3])); err != nil {
+			return err
+		}
+		fmt.Printf("%s may now %s %s\n", strings.ToLower(args[1]), args[3], args[2])
+		return nil
+	case len(args) == 3 && args[0] == "revoke":
+		if err := web.RemoveGrant(pwf, strings.ToLower(args[1]), args[2]); err != nil {
+			return err
+		}
+		fmt.Printf("%s's grant on %s is taken away\n", strings.ToLower(args[1]), args[2])
+		return nil
+	case len(args) >= 2 && args[0] == "group":
+		members := make([]string, 0, len(args)-2)
+		for _, m := range args[2:] {
+			members = append(members, strings.ToLower(m))
+		}
+		if err := web.SetGroup(pwf, strings.ToLower(args[1]), members); err != nil {
+			return err
+		}
+		if len(members) == 0 {
+			fmt.Printf("group %s removed, with its grants\n", strings.ToLower(args[1]))
+		} else {
+			fmt.Printf("group %s: %s\n", strings.ToLower(args[1]), strings.Join(members, ", "))
+		}
+		return nil
+	}
+	return fmt.Errorf("%s", accessUsage)
+}

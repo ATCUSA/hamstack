@@ -343,8 +343,8 @@ dashboard relays noVNC in the browser to it. "Full desktop" shares the computer'
   is stored hashed (PBKDF2) in `~/.config/hamstack/web-password`; five wrong tries lock that address out for a few minutes. Sessions are
   HttpOnly, Secure, SameSite=Strict cookies; actions and the VNC relay refuse other sites.
 - **Accounts.** That password is the **owner** account: alone at the station, log in with the password and no name. Other people get
-  accounts of their own (`hamstack dashboard user`): a **member** uses the station and changes no settings, an **admin** also changes
-  settings, an **owner** also makes the owner-only changes and opens the console or the whole desktop. Optional **two-factor sign-in**
+  accounts of their own (`hamstack dashboard user`): a **member** watches and operates only the rigs and stations it is
+  granted (`hamstack dashboard access`), an **admin** also changes settings, an **owner** also makes the owner-only changes and opens the console or the whole desktop. Optional **two-factor sign-in**
   (TOTP, any authenticator app, with recovery codes), and a setting to require it. See [Remote access](docs/remote-access.md) and, for
   shared stations, [docs/multi-user.md](docs/multi-user.md).
 - **The radio.** WSJT-X, JS8Call and Fldigi use the radio's sound card, so opening one stops the HF modem (Mercury or Data2G) and closing

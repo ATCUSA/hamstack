@@ -120,6 +120,29 @@ func (e Env) DistroPackages(pkg catalog.Package) []string {
 
 func (e Env) prefix() string { return filepath.Join(e.Home, ".local") }
 
+// AppDir is where hamstack keeps a program it downloads or builds: one folder per app, so an uninstall removes it
+// whole (docs/app-folders.md). Its programs are linked into ~/.local/bin.
+func (e Env) AppDir(name string) string {
+	return filepath.Join(e.prefix(), "share", "hamstack", "apps", name)
+}
+
+// linkBin puts a link to target at link, replacing an earlier link or a plain file (how hamstack installed programs
+// before app folders), never a folder.
+func linkBin(target, link string) error {
+	if fi, err := os.Lstat(link); err == nil {
+		if fi.IsDir() {
+			return fmt.Errorf("%s is a folder: not replacing it with a link to %s", link, target)
+		}
+		if err := os.Remove(link); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		return err
+	}
+	return os.Symlink(target, link)
+}
+
 // priv prefixes a command with sudo when not root.
 func (e Env) priv(cmd ...string) ([]string, error) {
 	if e.Root {
@@ -242,10 +265,11 @@ func PatPlan(ctx context.Context, e Env) ([]Step, error) {
 	if asset.SHA256 == "" {
 		return nil, fmt.Errorf("GitHub published no checksum for %s; refusing to install an unverified binary", want)
 	}
-	dest := filepath.Join(e.prefix(), "bin", "pat")
+	dir, link := e.AppDir(Pat), filepath.Join(e.prefix(), "bin", "pat")
+	dest := filepath.Join(dir, "bin", "pat")
 	return []Step{{
-		Desc:  fmt.Sprintf("Download Pat %s (%s), verify sha256 %s…, install to %s", tag, want, asset.SHA256[:12], dest),
-		Track: TrackPaths(Pat, dest),
+		Desc:  fmt.Sprintf("Download Pat %s (%s), verify sha256 %s…, install to %s and link %s", tag, want, asset.SHA256[:12], dir, link),
+		Track: TrackPaths(Pat, dir, link),
 		Do: func() error {
 			tmp, err := os.MkdirTemp("", "hamstack-pat-")
 			if err != nil {
@@ -259,7 +283,10 @@ func PatPlan(ctx context.Context, e Env) ([]Step, error) {
 			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 				return err
 			}
-			return ExtractFile(archive, "pat", dest)
+			if err := ExtractFile(archive, "pat", dest); err != nil {
+				return err
+			}
+			return linkBin(dest, link)
 		},
 	}}, nil
 }
@@ -471,9 +498,12 @@ func DirewolfPlan(ctx context.Context, e Env, fromSource bool) (steps []Step, no
 			fmt.Printf("compile took %s\n", time.Since(start).Round(time.Second))
 			return nil
 		}},
-		Step{Desc: fmt.Sprintf("Install Direwolf to %s", filepath.Join(e.prefix(), "bin")), Track: TrackPaths(Direwolf, filepath.Join(e.prefix(), "bin", "direwolf")), Do: func() error {
-			dest := filepath.Join(e.prefix(), "bin", "direwolf")
+		Step{Desc: fmt.Sprintf("Install Direwolf to %s and link %s", e.AppDir(Direwolf), filepath.Join(e.prefix(), "bin", "direwolf")), Track: TrackPaths(Direwolf, e.AppDir(Direwolf), filepath.Join(e.prefix(), "bin", "direwolf")), Do: func() error {
+			dest := filepath.Join(e.AppDir(Direwolf), "bin", "direwolf")
 			if err := installProgram(filepath.Join(build, "src", "direwolf"), dest); err != nil {
+				return err
+			}
+			if err := linkBin(dest, filepath.Join(e.prefix(), "bin", "direwolf")); err != nil {
 				return err
 			}
 			out, _ := exec.Command(dest, "-h").CombinedOutput() // prints its version, then usage

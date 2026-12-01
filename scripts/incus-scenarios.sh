@@ -65,6 +65,11 @@ sc_install() {
   expect_out "a second install has nothing to do" "Nothing to install" hamstack install hamlib pat mercury --yes
   expect_no "versions reads every program's version" "version unknown" hamstack versions --offline
   expect_out "versions shows pat" "^pat +[0-9]" hamstack versions --offline
+  # What hamstack downloads lives in its own app folder, linked onto PATH (docs/app-folders.md).
+  hamstack install pat --force --yes >/tmp/hamstack-install-pat.log 2>&1
+  eq "pat reinstalls" "$?" 0
+  expect_out "pat is linked from its app folder" "share/hamstack/apps/pat/bin/pat" readlink -f "$(command -v pat)"
+  expect_out "versions still reads pat" "^pat +[0-9]" hamstack versions --offline
 }
 
 sc_setup() {

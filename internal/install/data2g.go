@@ -15,7 +15,7 @@ var data2gArch = map[string]string{"amd64": "x86_64", "arm64": "aarch64", "arm":
 
 // Data2GPlan downloads the upstream Data2G release, verifies its checksum and installs it. The release is a
 // self-contained folder (the programs, their own Qt and Hamlib libraries, and a launcher script), so it goes to
-// ~/.local/share/data2g whole, and the launcher is linked into ~/.local/bin as "data2g". The launcher finds its
+// its app folder whole, and the launcher is linked into ~/.local/bin as "data2g". The launcher finds its
 // libraries from where it really is, so the link is enough. "data2g host" and "data2g web" run the other
 // front ends; with no argument it opens the GUI.
 func Data2GPlan(ctx context.Context, e Env) ([]Step, error) {
@@ -41,7 +41,8 @@ func Data2GPlan(ctx context.Context, e Env) ([]Step, error) {
 	if asset.SHA256 == "" {
 		return nil, fmt.Errorf("GitHub published no checksum for %s; refusing to install an unverified download", want)
 	}
-	dest := filepath.Join(e.Home, ".local", "share", "data2g")
+	dest := e.AppDir(Data2G)
+	legacy := filepath.Join(e.Home, ".local", "share", "data2g") // where hamstack put it before app folders
 	link := filepath.Join(e.prefix(), "bin", "data2g")
 	return []Step{{
 		Track: TrackPaths(Data2G, dest, link),
@@ -93,14 +94,14 @@ func Data2GPlan(ctx context.Context, e Env) ([]Step, error) {
 			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 				return err
 			}
-			if fi, err := os.Lstat(link); err == nil {
-				if fi.Mode()&os.ModeSymlink == 0 {
-					return fmt.Errorf("%s exists and is not a link: not replacing it (Data2G is installed at %s)", link, dest)
-				}
-				_ = os.Remove(link)
+			if fi, err := os.Lstat(link); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+				return fmt.Errorf("%s exists and is not a link: not replacing it (Data2G is installed at %s)", link, dest)
 			}
-			if err := os.Symlink(filepath.Join(dest, "data2g"), link); err != nil {
+			if err := linkBin(filepath.Join(dest, "data2g"), link); err != nil {
 				return err
+			}
+			if _, err := os.Stat(filepath.Join(legacy, "data2g")); err == nil {
+				_ = os.RemoveAll(legacy) // the copy this one replaces, as an update always did
 			}
 			fmt.Printf("installed: %s (launcher: %s)\n", dest, link)
 			return versions.RecordAt(e.Home, Data2G, version)

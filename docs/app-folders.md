@@ -38,6 +38,12 @@ under `/opt/hamstack/apps`.
 
     ~/.local/share/hamstack/apps/<app>/            the program as hamstack installed it (its own bin/, lib/, share/)
     ~/.local/bin/<program>                          a link into the app's folder, so the program is on PATH as before
+
+Built 2026-12-01 for the downloads and single-program builds: Pat, Data2G (an older `~/.local/share/data2g` is removed
+when it is updated) and Direwolf built from source. An uninstall removes the app's folder and its link. Still to move:
+the builds that run `make install` into `~/.local` (hamlib, Mercury, and the catalog's autotools and CMake recipes).
+Each needs its prefix set to the app folder, and its libraries, desktop files and icons checked on Debian, Fedora and
+Arch. Not built yet: the backup offered at uninstall.
     ~/.local/share/hamstack/apps/<app>/profile/    hamstack's copy of the settings (seeded from the original once)
     ~/.local/share/hamstack/apps/<app>/launch      the exact command line / environment hamstack uses
     <original data locations>                       untouched; shared by symlink or by the app's own setting

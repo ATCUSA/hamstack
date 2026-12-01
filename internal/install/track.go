@@ -366,7 +366,8 @@ func RemoveFiles(prefix string, paths []string) (removed int, skipped []string) 
 			continue // already gone
 		}
 		if info.IsDir() {
-			if len(parts) < 2 || (parts[0] != "share" && parts[0] != "lib") || parts[1] == "hamstack" {
+			appFolder := len(parts) == 4 && parts[0] == "share" && parts[1] == "hamstack" && parts[2] == "apps" // share/hamstack/apps/<app>
+			if !appFolder && (len(parts) < 2 || (parts[0] != "share" && parts[0] != "lib") || parts[1] == "hamstack") {
 				skipped = append(skipped, p)
 				continue
 			}

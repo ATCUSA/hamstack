@@ -117,9 +117,16 @@ read it in the dashboard. Station logs for served agencies often need exactly th
 5. **Pat compose-only:** Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow
    reading and composing and refuse the calls that connect. Which calls those are has to be checked against Pat's API.
 
-## Open questions for the owner
+## Answered (owner, 2026-12-01)
 
-1. Accounts store passwords with the dashboard's existing PBKDF2-SHA256 (standard library, no new dependency). Do you also want sign-in with the computer's own passwords (PAM) for linked Linux users, which needs cgo or a helper?
-2. Request time-out: should a holder's session be logged out (what you asked for), or only lose the lock? The design does the first, with the second as an Advanced setting.
-3. Should *view* access be available without logging in (a status screen on the EOC wall), or always behind a login?
-4. Is two-factor sign-in (TOTP) wanted for network access?
+1. **No sign-in with the computer's passwords (PAM).** Accounts are hamstack's own and are not tied to Linux accounts.
+   They are stored with the dashboard's existing PBKDF2-SHA256 hashing (Go standard library; no auth framework or new
+   dependency). A Linux user can still be linked to an account so the local CLI needs no password.
+2. **A request that times out logs the holder out,** and the lock passes to the requester.
+3. **View access needs no login:** a read-only status screen (frequencies, modes, who is operating, service state) is
+   open to anyone who can reach the dashboard. Its reach is still set on the Network tab like every other port. It
+   shows no mail, settings or logs.
+4. **Two-factor sign-in (TOTP, any authenticator app)** is a setting, off by default. Settings shows it as
+   recommended, more so when the dashboard is reachable beyond this computer. TOTP is RFC 6238 (HMAC-SHA1, 30 s
+   steps) on the standard library. Each account enrolls with a QR code and gets single-use recovery codes, and an
+   owner can reset another account's second factor.

@@ -163,6 +163,7 @@ func changedServices(before, after config.Config) []string {
 				a, b := *before.Web, *after.Web
 				a.Console, b.Console = false, false
 				a.RigTune, b.RigTune = false, false // read each time it is used: nothing to restart
+				a.TwoFactor, b.TwoFactor = false, false
 				dirty = a != b
 			}
 		case config.GPSD:

@@ -32,6 +32,7 @@ import (
 	"github.com/ATCUSA/hamstack/internal/updates"
 	"github.com/ATCUSA/hamstack/internal/usbdev"
 	"github.com/ATCUSA/hamstack/internal/versions"
+	"github.com/ATCUSA/hamstack/internal/web"
 )
 
 // backend connects the TUI to the real configuration and services. Nothing here prints: printing would
@@ -738,6 +739,11 @@ func (backend) Settings() []tui.Setting {
 	}
 	out = append(out, rigSettings(cfg)...)
 	if cfg.Web != nil {
+		hint := "recommended: every dashboard account also types a code from an authenticator app (hamstack dashboard user 2fa NAME sets one up; the owner's first)"
+		if cfg.NetworkAccess("web", cfg.Web.EffectiveAccess()) != config.AccessLocal {
+			hint = "recommended, since the dashboard is reachable from the network: " + hint[len("recommended: "):]
+		}
+		out = append(out, tui.Setting{Key: "two-factor", Label: "Two-factor sign-in required", Value: onOff(cfg.Web.TwoFactor), Kind: tui.SettingToggle, Hint: hint})
 		out = append(out, tui.Setting{Key: "expert", Label: "Expert mode", Value: onOff(cfg.Web.Expert), Kind: tui.SettingToggle,
 			Hint: "shows the settings that need a licence or give a shell; turning it on asks for the dashboard password"})
 	}
@@ -937,6 +943,34 @@ func (backend) SetSetting(key, value string) (string, error) {
 				return "Data2G's page is served through the dashboard (restart Data2G to apply)", nil
 			}
 			return "Data2G's page is off (restart Data2G to apply)", nil
+		})
+	case "two-factor":
+		return mutateOnly(func(c *config.Config) (string, error) {
+			if c.Web == nil {
+				return "", fmt.Errorf("the dashboard is not set up")
+			}
+			on := !c.Web.TwoFactor
+			if value == "on" || value == "off" {
+				on = value == "on"
+			}
+			if on {
+				pwf, err := webPasswordFile()
+				if err != nil {
+					return "", err
+				}
+				all, err := web.LoadAccounts(pwf)
+				if err != nil {
+					return "", err
+				}
+				if all[0].TOTP == "" { // the owner first, so requiring it cannot lock the owner out
+					return "", fmt.Errorf("set up two-factor sign-in for the owner account first: on the radio computer, run hamstack dashboard user 2fa owner")
+				}
+			}
+			c.Web.TwoFactor = on
+			if on {
+				return "Two-factor sign-in is required: accounts without it are kept out until they set it up (hamstack dashboard user 2fa NAME)", nil
+			}
+			return "Two-factor sign-in is no longer required (accounts that set it up still use it)", nil
 		})
 	case "expert":
 		return mutateOnly(func(c *config.Config) (string, error) {

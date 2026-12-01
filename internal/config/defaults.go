@@ -8,7 +8,8 @@ import "slices"
 // there, and are only put back by the full reset.
 //
 // Not here, on purpose: what describes the station rather than how hamstack runs it (rigs, stations, sites, the grid,
-// devices, the dashboard password and certificate), and the system's own state (lingering, groups).
+// devices, the dashboard password, accounts and certificate, and requiring two-factor sign-in, which a reset must not
+// quietly weaken), and the system's own state (lingering, groups).
 type SettingDefault struct {
 	Key       string
 	Label     string // for the list a full reset shows

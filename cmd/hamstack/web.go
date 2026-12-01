@@ -44,6 +44,7 @@ const webUsage = `usage:
   hamstack dashboard check                    check browser/app/desktop compatibility
   hamstack dashboard on --desktop             also install whole-desktop sharing
   hamstack dashboard password                 set the dashboard password (asked on the terminal)
+  hamstack dashboard user list|add|level|password|remove    accounts for more people (hamstack dashboard user)
   hamstack dashboard off                      stop the dashboard and the apps opened from it
   hamstack app list|open APP|close APP  desktop programs in the browser
   hamstack app repair                  fix programs hamstack built that crash for want of an executable stack (WSJT-X's jt9)`
@@ -162,6 +163,8 @@ func cmdWeb(args []string) error {
 			return webPasswordFrom(os.Stdin)
 		}
 		return webPassword()
+	case "user":
+		return cmdDashboardUser(args[1:])
 	case "serve": // run by the hamstack-web unit
 		return webServe()
 	}
@@ -286,6 +289,7 @@ func webOn(args []string) error {
 	if cfg.Web != nil { // keep what was set before unless given again
 		w.Console = cfg.Web.Console
 		w.RigTune = cfg.Web.RigTune
+		w.TwoFactor = cfg.Web.TwoFactor
 		if *port == 0 {
 			w.Port = cfg.Web.Port
 		}
@@ -501,7 +505,8 @@ func webServe() error {
 	}()
 	srv := web.New(webBackend{}, web.Options{
 		Addr: net.JoinHostPort(config.BindHost(cfg.NetworkAccess("web", cfg.Web.EffectiveAccess()), netinfo.LANAddrs()), strconv.Itoa(cfg.Web.ListenPort())), CertFile: cert, KeyFile: key, PasswordFile: pwf, SessionFile: filepath.Join(filepath.Dir(pwf), "web-sessions"), NoVNCDir: noVNCDir(), NoVNCPath: noVNCDir,
-		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, "hamstack: "+f+"\n", a...) },
+		RequireTwoFactor: func() bool { c, err := config.Load(); return err == nil && c.Web != nil && c.Web.TwoFactor },
+		Logf:             func(f string, a ...any) { fmt.Fprintf(os.Stderr, "hamstack: "+f+"\n", a...) },
 	})
 	return srv.ListenAndServe()
 }

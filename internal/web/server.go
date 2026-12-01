@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,7 +127,9 @@ type Options struct {
 	SessionFile  string        // where logins are kept so they survive a restart; empty keeps them in memory only
 	NoVNCPath    func() string // dynamically resolve assets after installing them
 	NoVNCDir     string        // noVNC's web files; "" if noVNC is not installed
-	Logf         func(format string, args ...any)
+	// RequireTwoFactor, when it says so, keeps accounts without two-factor sign-in out until they set it up.
+	RequireTwoFactor func() bool
+	Logf             func(format string, args ...any)
 }
 
 // Server is the dashboard.
@@ -136,12 +139,14 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[string]time.Time // hash of the login cookie -> expiry
+	who      map[string]loginOf   // hash of the login cookie -> its account; a login missing here is the owner's
 	lastSave time.Time
-	pwPrint  string    // fingerprint of the password the logins were made under
-	pwCheck  time.Time // when it was last compared
+	pwPrint  string    // fingerprint of the owner's password, for logins made before accounts
+	pwCheck  time.Time // when the accounts were last compared
 	failures map[string][]time.Time
-	pending  map[string]int // password checks under way, per address: they count against the limit as they start
-	checking chan struct{}  // at most two password checks at once: each is a deliberately slow hash
+	pending  map[string]int   // password checks under way, per address: they count against the limit as they start
+	checking chan struct{}    // at most two password checks at once: each is a deliberately slow hash
+	totpLast map[string]int64 // account -> step of the last two-factor code accepted: a code works once
 }
 
 const (
@@ -183,7 +188,7 @@ func New(be Backend, o Options) *Server {
 	if o.Logf == nil {
 		o.Logf = log.Printf
 	}
-	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, failures: map[string][]time.Time{}, pending: map[string]int{}, checking: make(chan struct{}, 2)}
+	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, who: map[string]loginOf{}, failures: map[string][]time.Time{}, pending: map[string]int{}, totpLast: map[string]int64{}, checking: make(chan struct{}, 2)}
 	s.loadSessions()
 	s.pwPrint = s.passwordPrint()
 	return s
@@ -208,7 +213,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /api/state", s.auth(s.state))
 	mux.HandleFunc("GET /api/manage", s.auth(s.management))
-	mux.HandleFunc("POST /api/manage", s.auth(s.action(s.management)))
+	mux.HandleFunc("POST /api/manage", s.auth(s.action(needs(Admin, s.management))))
 	mux.HandleFunc("POST /api/service/{name}/{verb}", s.auth(s.action(s.control)))
 	mux.HandleFunc("POST /api/app/{name}/close", s.auth(s.action(s.closeApp)))
 	mux.HandleFunc("POST /api/app/{name}/{verb}", s.auth(s.action(s.appVerb)))
@@ -216,7 +221,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/apps/{name}", s.auth(s.appPageData))
 	mux.HandleFunc("GET /api/jobs", s.auth(s.jobList))
 	mux.HandleFunc("GET /api/jobs/{id}", s.auth(s.jobGet))
-	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.auth(s.action(s.jobCancel)))
+	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.auth(s.action(needs(Admin, s.jobCancel))))
 	mux.HandleFunc("GET /api/logs/{name}", s.auth(s.logsGet))
 	mux.HandleFunc("POST /api/desktop/close", s.auth(s.action(s.closeDesktop)))
 	mux.HandleFunc("GET /api/rigs", s.auth(s.rigStates))
@@ -350,18 +355,14 @@ func (s *Server) loggedIn(r *http.Request) bool {
 func (s *Server) sessionAlive(key string, slide bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if time.Since(s.pwCheck) > 5*time.Second { // a changed password ends every login, at once
+	if time.Since(s.pwCheck) > 5*time.Second { // a changed password or a removed account ends its logins, at once
 		s.pwCheck = time.Now()
-		if p := s.passwordPrint(); p != s.pwPrint {
-			s.pwPrint = p
-			s.sessions = map[string]time.Time{}
-			s.saveSessionsLocked()
-			return false
-		}
+		s.dropStaleLoginsLocked()
 	}
 	exp, ok := s.sessions[key]
 	if !ok || time.Now().After(exp) {
 		delete(s.sessions, key)
+		delete(s.who, key)
 		return false
 	}
 	if slide {
@@ -376,7 +377,7 @@ func (s *Server) sessionAlive(key string, slide bool) bool {
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.loggedIn(r) {
-			next(w, r)
+			next(w, r.WithContext(context.WithValue(r.Context(), accountKey{}, s.accountOf(r))))
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") {
@@ -454,30 +455,72 @@ func (s *Server) release(ip string, ok bool) {
 	}
 }
 
-// tryPassword checks a dashboard password typed at ip, within the limits: locked is true when it was not checked
-// at all because ip has had too many wrong ones.
+// tryPassword checks the owner's password typed at ip: tryAccount for the owner account.
 func (s *Server) tryPassword(ip, password string) (ok, locked bool) {
-	hash := readPasswordHash(s.opt.PasswordFile)
-	if hash == "" {
-		return false, false
+	_, ok, locked = s.tryAccount(ip, OwnerName, password)
+	return ok, locked
+}
+
+// tryAccount checks an account's password typed at ip, within the limits: locked is true when it was not checked at
+// all because ip has had too many wrong ones. An unknown name costs the same slow check, so guessing names by timing
+// learns nothing, and counts as a wrong password.
+func (s *Server) tryAccount(ip, name, password string) (acct Account, ok, locked bool) {
+	if readPasswordHash(s.opt.PasswordFile) == "" {
+		return Account{}, false, false
+	}
+	all, err := LoadAccounts(s.opt.PasswordFile)
+	if err != nil {
+		s.opt.Logf("dashboard: %v", err)
+	}
+	i := slices.IndexFunc(all, func(a Account) bool { return a.Name == name })
+	hash := dummyHash()
+	if i >= 0 && all[i].Hash != "" {
+		acct, hash = all[i], all[i].Hash
 	}
 	if !s.reserve(ip) {
-		return false, true
+		return Account{}, false, true
 	}
 	s.checking <- struct{}{}
-	ok = checkPassword(hash, password)
+	ok = checkPassword(hash, password) && acct.Name != ""
 	<-s.checking
 	s.release(ip, ok)
 	if !ok {
 		s.opt.Logf("dashboard: wrong password from %s", ip)
 		time.Sleep(time.Second)
+		return Account{}, false, false
 	}
-	return ok, false
+	return acct, true, false
 }
 
+// dummyHash is checked for a name that has no account, so that a wrong name takes as long as a wrong password. Made on
+// first use: it is a deliberately slow hash, and every hamstack command would otherwise pay for it at start.
+var dummyHash = sync.OnceValue(func() string { h, _ := HashPassword("no account has this password"); return h })
+
 type loginView struct {
-	Next, Error string
-	NoPassword  bool
+	Next, Error, Name string
+	NoPassword        bool
+	NeedCode          bool // the account has two-factor sign-in: ask for its code
+}
+
+// secondFactor checks an account's two-factor code (or one of its recovery codes) typed at ip, within the same limits
+// as passwords.
+func (s *Server) secondFactor(ip string, a Account, code string) (ok, locked bool) {
+	if !s.reserve(ip) {
+		return false, true
+	}
+	s.mu.Lock()
+	step := checkTOTP(a.TOTP, code, time.Now(), s.totpLast[a.Name])
+	if step > 0 {
+		s.totpLast[a.Name] = step
+	}
+	s.mu.Unlock()
+	ok = step > 0 || strings.Contains(code, "-") && useRecoveryCode(s.opt.PasswordFile, a.Name, code)
+	s.release(ip, ok)
+	if !ok {
+		s.opt.Logf("dashboard: wrong two-factor code for %s from %s", a.Name, ip)
+		time.Sleep(time.Second)
+	}
+	return ok, false
 }
 
 // safeNext is where to go after logging in: a path on this site, or "/". Browsers drop tabs and line breaks from a
@@ -518,15 +561,35 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := safeNext(r.PostForm.Get("next"))
-	view := loginView{Next: next}
+	name := strings.TrimSpace(strings.ToLower(r.PostForm.Get("name")))
+	if name == "" {
+		name = OwnerName // a station with one person logs in with the password alone, as it always did
+	}
+	view := loginView{Next: next, Name: r.PostForm.Get("name")}
 	ip := clientIP(r)
 	ok, locked := false, false
+	var acct Account
 	if readPasswordHash(s.opt.PasswordFile) == "" {
 		view.NoPassword = true
-	} else if ok, locked = s.tryPassword(ip, r.PostForm.Get("password")); locked {
+	} else if acct, ok, locked = s.tryAccount(ip, name, r.PostForm.Get("password")); locked {
 		view.Error = "Too many wrong passwords. Try again in a few minutes."
 	} else if !ok {
-		view.Error = "Wrong password."
+		view.Error = "Wrong name or password."
+	}
+	switch {
+	case ok && acct.TOTP != "":
+		code := strings.TrimSpace(r.PostForm.Get("code"))
+		view.NeedCode = true
+		if code == "" {
+			ok, view.Error = false, "Enter the code from your authenticator app, or one of your recovery codes."
+		} else if ok2, locked2 := s.secondFactor(ip, acct, code); !ok2 {
+			ok, view.Error = false, "That code is not right, or was already used. Type the password and a new code."
+			if locked2 {
+				view.Error = "Too many wrong tries. Try again in a few minutes."
+			}
+		}
+	case ok && s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor():
+		ok, view.Error = false, "This station requires two-factor sign-in, and the "+acct.Name+" account has not set it up. On the radio computer, run: hamstack dashboard user 2fa "+acct.Name
 	}
 	if ok {
 		b := make([]byte, 32)
@@ -540,10 +603,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		// started before its password was set would see a "changed" password and end this login at once.
 		s.pwPrint, s.pwCheck = s.passwordPrint(), time.Now()
 		s.sessions[hashToken(tok)] = time.Now().Add(sessionTTL)
+		s.who[hashToken(tok)] = loginOf{Name: acct.Name, Print: acct.print()}
 		s.saveSessionsLocked()
 		s.mu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-		s.opt.Logf("dashboard: login from %s", ip)
+		s.opt.Logf("dashboard: %s logged in from %s", acct.Name, ip)
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
@@ -559,6 +623,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(cookieName); err == nil {
 		s.mu.Lock()
 		delete(s.sessions, hashToken(c.Value))
+		delete(s.who, hashToken(c.Value))
 		s.saveSessionsLocked()
 		s.mu.Unlock()
 	}

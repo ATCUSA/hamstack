@@ -39,6 +39,8 @@ func ownerOnly(r ManagementRequest) bool {
 		switch {
 		case r.ID == "ui": // Mercury's page on the network, with no password
 			return true
+		case r.ID == "two-factor": // turning it off weakens every login
+			return r.Value != "on"
 		case r.ID == "expert" || strings.HasSuffix(r.ID, ":ardop-gui") || strings.HasSuffix(r.ID, ":xara-registered"):
 			return r.Value == "on" // turning them off makes nothing more dangerous
 		}
@@ -80,13 +82,19 @@ func (s *Server) management(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ownerOnly(req) {
+		acct := requestAccount(r)
+		if !acct.Level.AtLeast(Owner) {
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": "owner-needed", "error": "Only an owner account can make this change (it can key the transmitter, open a shell or expose the station)."})
+			return
+		}
 		if req.Current == "" {
 			w.WriteHeader(http.StatusPreconditionRequired)
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": "dashboard-password-needed", "error": "Type the dashboard password again to confirm this change."})
 			return
 		}
-		if ok, locked := s.tryPassword(clientIP(r), req.Current); !ok {
-			msg := "That is not the dashboard password."
+		if _, ok, locked := s.tryAccount(clientIP(r), acct.Name, req.Current); !ok {
+			msg := "That is not your password."
 			if locked {
 				msg = "Too many wrong passwords. Try again in a few minutes."
 			}

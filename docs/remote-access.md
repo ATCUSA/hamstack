@@ -22,9 +22,31 @@ New setups use a generated self-signed certificate unless a certificate and key 
   - turning on tuning from the dashboard (it keys the transmitter);
   - turning on Expert mode, ardopcf's screen, xara's registered speeds or Mercury's UI port on the network;
   - setting Data2G's page password;
-  - changing the dashboard password.
+  - changing the dashboard password;
+  - turning off "two-factor sign-in required".
 
-  Turning any of them off does not ask.
+### Accounts and two-factor sign-in
+
+The dashboard password is the **owner** account. On a station with one person nothing changes: leave the name empty
+and log in with the password. For more people, add accounts (`hamstack dashboard user add NAME`, member by default),
+each with its own password, kept hashed in `accounts.json` beside the password file (readable by you only):
+
+- **member:** sees the station, opens programs and operates the radio, but changes no settings.
+- **admin:** also changes settings and runs installs.
+- **owner:** also makes the owner-only changes above, after typing their own password again.
+
+Changing an account's password, or removing it, ends that account's logins within seconds; other accounts stay
+logged in. `hamstack dashboard user list|level|password|remove` manages them.
+
+**Two-factor sign-in** (the 6-digit codes of any authenticator app, TOTP): `hamstack dashboard user 2fa NAME` shows a
+key and an `otpauth://` address to add to the app, asks for a code to prove the app and this computer agree, then
+turns it on and shows 8 single-use recovery codes, once. That account's login then asks for a code after the password.
+Wrong codes count toward the same lockout as wrong passwords, and each code works only once. Settings, "Two-factor
+sign-in required" (off by default, recommended, more so when the dashboard is reachable from the network), keeps
+accounts without it out until they set it up. It can only be turned on once the owner account has it, so it cannot
+lock the owner out. A full reset leaves it as it is.
+
+  Turning the others off does not ask: that makes nothing more dangerous.
 
 ### The administrator (sudo) password
 

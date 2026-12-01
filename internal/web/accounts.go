@@ -1,0 +1,241 @@
+package web
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+)
+
+// Accounts (docs/multi-user.md, phase 2). The owner account, named "owner", is the dashboard password a single-user
+// install always had: its hash stays in the password file, so nothing changes for a station with one person. Other
+// accounts are kept in accounts.json beside it, readable by its owner only, with their own password hashes.
+
+// Level is what an account may do: a member uses the station (views, opens programs, operates the radio), an admin
+// also changes settings and manages members and admins, the owner also makes the changes only an owner may (ownerOnly).
+type Level string
+
+const (
+	Member Level = "member"
+	Admin  Level = "admin"
+	Owner  Level = "owner"
+)
+
+// OwnerName is the account whose password is the dashboard password file.
+const OwnerName = "owner"
+
+func (l Level) rank() int { return map[Level]int{Member: 1, Admin: 2, Owner: 3}[l] }
+
+// AtLeast reports whether l allows what min does.
+func (l Level) AtLeast(min Level) bool { return l.rank() >= min.rank() && min.rank() > 0 }
+
+// Account is one dashboard login.
+type Account struct {
+	Name  string `json:"name"`
+	Level Level  `json:"level"`
+	Hash  string `json:"hash,omitempty"` // empty for the owner account: its hash is the password file
+	// TOTP is the two-factor secret, when the account has set it up; Recovery the hashes of its unused recovery codes.
+	TOTP     string   `json:"totp,omitempty"`
+	Recovery []string `json:"recovery,omitempty"`
+}
+
+type accountsFile struct {
+	Accounts []Account `json:"accounts"`
+}
+
+var accountName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+
+func accountsPath(pwFile string) string { return filepath.Join(filepath.Dir(pwFile), "accounts.json") }
+
+// LoadAccounts returns every account, the owner first. A missing accounts.json is a station with the owner alone.
+func LoadAccounts(pwFile string) ([]Account, error) {
+	owner := Account{Name: OwnerName, Level: Owner, Hash: readPasswordHash(pwFile)}
+	b, err := os.ReadFile(accountsPath(pwFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return []Account{owner}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f accountsFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("%s is not valid: %w (fix or remove it; the owner's password still works)", accountsPath(pwFile), err)
+	}
+	out := []Account{owner}
+	for _, a := range f.Accounts {
+		if a.Name == OwnerName { // only its second factor is kept here: its password is the password file
+			out[0].TOTP, out[0].Recovery = a.TOTP, a.Recovery
+			continue
+		}
+		if !accountName.MatchString(a.Name) || a.Level.rank() == 0 {
+			continue // a broken entry signs no one in
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// saveAccounts writes every account but the owner, privately and atomically.
+func saveAccounts(pwFile string, all []Account) error {
+	var f accountsFile
+	for _, a := range all {
+		if a.Name == OwnerName {
+			if a.TOTP != "" || len(a.Recovery) > 0 {
+				f.Accounts = append(f.Accounts, Account{Name: OwnerName, Level: Owner, TOTP: a.TOTP, Recovery: a.Recovery})
+			}
+			continue
+		}
+		f.Accounts = append(f.Accounts, a)
+	}
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	p := accountsPath(pwFile)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".accounts-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(append(b, '\n')); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
+}
+
+// AddAccount creates an account with a password of at least 8 characters.
+func AddAccount(pwFile, name string, level Level, password string) error {
+	if !accountName.MatchString(name) || name == OwnerName {
+		return fmt.Errorf("%q cannot be an account name: use up to 32 lowercase letters, digits, dots, dashes or underscores (and not %q)", name, OwnerName)
+	}
+	if level.rank() == 0 {
+		return fmt.Errorf("%q is not a level: use member, admin or owner", level)
+	}
+	all, err := LoadAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(all, func(a Account) bool { return a.Name == name }) {
+		return fmt.Errorf("there is already an account named %s", name)
+	}
+	hash, err := hashNew(password)
+	if err != nil {
+		return err
+	}
+	return saveAccounts(pwFile, append(all, Account{Name: name, Level: level, Hash: hash}))
+}
+
+// RemoveAccount deletes an account; its logins end within seconds. The owner account cannot be removed.
+func RemoveAccount(pwFile, name string) error {
+	return changeAccount(pwFile, name, func(all []Account, i int) ([]Account, error) {
+		return slices.Delete(all, i, i+1), nil
+	})
+}
+
+// SetAccountLevel changes what an account may do. The owner account stays the owner.
+func SetAccountLevel(pwFile, name string, level Level) error {
+	if level.rank() == 0 {
+		return fmt.Errorf("%q is not a level: use member, admin or owner", level)
+	}
+	return changeAccount(pwFile, name, func(all []Account, i int) ([]Account, error) {
+		all[i].Level = level
+		return all, nil
+	})
+}
+
+// SetAccountPassword changes an account's password, which ends its logins. For the owner it is the password file.
+func SetAccountPassword(pwFile, name, password string) error {
+	hash, err := hashNew(password)
+	if err != nil {
+		return err
+	}
+	if name == OwnerName {
+		return SavePasswordHash(pwFile, hash)
+	}
+	return changeAccount(pwFile, name, func(all []Account, i int) ([]Account, error) {
+		all[i].Hash = hash
+		return all, nil
+	})
+}
+
+func changeAccount(pwFile, name string, change func([]Account, int) ([]Account, error)) error {
+	if name == OwnerName {
+		return fmt.Errorf("the %s account is the dashboard password: change it with 'hamstack dashboard password'; it cannot be removed or lowered", OwnerName)
+	}
+	all, err := LoadAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(all, func(a Account) bool { return a.Name == name })
+	if i < 0 {
+		return fmt.Errorf("there is no account named %s ('hamstack dashboard user list' shows them)", name)
+	}
+	all, err = change(all, i)
+	if err != nil {
+		return err
+	}
+	return saveAccounts(pwFile, all)
+}
+
+func hashNew(password string) (string, error) {
+	if len(password) < 8 {
+		return "", errors.New("use at least 8 characters: the dashboard can key your transmitter")
+	}
+	return HashPassword(password)
+}
+
+// print identifies an account's current password, so a login made under another one (or a removed account) ends.
+func (a Account) print() string {
+	if a.Hash == "" {
+		return ""
+	}
+	h := sha256.Sum256([]byte(a.Name + "\x00" + a.Hash))
+	return hex.EncodeToString(h[:])
+}
+
+// SetAccountTwoFactor sets an account's two-factor secret and recovery code hashes; an empty secret turns it off.
+// It works for the owner account too.
+func SetAccountTwoFactor(pwFile, name, secret string, recovery []string) error {
+	return editAccount(pwFile, name, func(a *Account) { a.TOTP, a.Recovery = secret, recovery })
+}
+
+// useRecoveryCode takes a recovery code off an account if it is one of its unused codes.
+func useRecoveryCode(pwFile, name, code string) bool {
+	h, used := recoveryHash(code), false
+	err := editAccount(pwFile, name, func(a *Account) {
+		if i := slices.Index(a.Recovery, h); i >= 0 {
+			a.Recovery, used = slices.Delete(a.Recovery, i, i+1), true
+		}
+	})
+	return err == nil && used
+}
+
+// editAccount changes one account, the owner's included (its second factor only: its password is the password file).
+func editAccount(pwFile, name string, edit func(*Account)) error {
+	all, err := LoadAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(all, func(a Account) bool { return a.Name == name })
+	if i < 0 {
+		return fmt.Errorf("there is no account named %s ('hamstack dashboard user list' shows them)", name)
+	}
+	edit(&all[i])
+	return saveAccounts(pwFile, all)
+}

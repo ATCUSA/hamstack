@@ -245,9 +245,10 @@ func screen(profiles func(*http.Request) []string) rule {
 	return rule{min: Member, operate: profiles, screens: true}
 }
 
-// rigOf is the rig a route names in its path.
-func rigOf(param string) func(*http.Request) []string {
-	return func(r *http.Request) []string { return []string{"rig:" + r.PathValue(param)} }
+// rigOf is the rig a route names in its path, when the station has it: a made-up name is no rig (a grant on
+// everything is then needed, and no lock is taken in that name).
+func (s *Server) rigOf(param string) func(*http.Request) []string {
+	return func(r *http.Request) []string { return s.profilesOf("rig", r.PathValue(param)) }
 }
 
 func (s *Server) routes() []route {
@@ -281,19 +282,19 @@ func (s *Server) routes() []route {
 		{"POST /api/desktop/close", owner, s.action(s.closeDesktop)},
 		{"GET /api/rigs", view, s.rigStates},
 		{"GET /api/radio", view, s.radioData},
-		{"POST /api/radio/{id}/level", operating(rigOf("id")), s.action(s.radioLevel)},
-		{"POST /api/radio/{id}/setup", operating(rigOf("id")), s.action(s.radioSetup)},
-		{"POST /api/rig/{id}/set", operating(rigOf("id")), s.action(s.rigSet)},
-		{"POST /api/rig/{id}/tune", operating(rigOf("id")), s.action(s.rigTune)},
+		{"POST /api/radio/{id}/level", operating(s.rigOf("id")), s.action(s.radioLevel)},
+		{"POST /api/radio/{id}/setup", operating(s.rigOf("id")), s.action(s.radioSetup)},
+		{"POST /api/rig/{id}/set", operating(s.rigOf("id")), s.action(s.rigSet)},
+		{"POST /api/rig/{id}/tune", operating(s.rigOf("id")), s.action(s.rigTune)},
 		{"POST /api/rig/{id}/abort", view, s.action(s.rigAbort)}, // stopping a transmission makes nothing more dangerous
 		{"GET /vnc/{name}", screen(programs), s.vnc},
 		{"GET /ws/{name}", screen(programs), s.ws},
-		{"GET /ardop/{rig}/{$}", operating(rigOf("rig")), s.ardopFile("/")}, // ardopcf's screen has buttons that make it send
-		{"GET /ardop/{rig}/webgui.js", operating(rigOf("rig")), s.ardopFile("/webgui.js")},
-		{"GET /ardop/{rig}/ws", operating(rigOf("rig")), s.ardopWS},
-		{"GET /xara/{rig}/{$}", operating(rigOf("rig")), s.xaraFile}, // the relay passes the browser's input on to xara
-		{"GET /xara/{rig}/ws", operating(rigOf("rig")), s.xaraWS},
-		{"GET /xara/{rig}/{file}", operating(rigOf("rig")), s.xaraFile},
+		{"GET /ardop/{rig}/{$}", operating(s.rigOf("rig")), s.ardopFile("/")}, // ardopcf's screen has buttons that make it send
+		{"GET /ardop/{rig}/webgui.js", operating(s.rigOf("rig")), s.ardopFile("/webgui.js")},
+		{"GET /ardop/{rig}/ws", operating(s.rigOf("rig")), s.ardopWS},
+		{"GET /xara/{rig}/{$}", operating(s.rigOf("rig")), s.xaraFile}, // the relay passes the browser's input on to xara
+		{"GET /xara/{rig}/ws", operating(s.rigOf("rig")), s.xaraWS},
+		{"GET /xara/{rig}/{file}", operating(s.rigOf("rig")), s.xaraFile},
 		{"GET /novnc/", view, func(w http.ResponseWriter, r *http.Request) {
 			dir := s.noVNCDir()
 			if dir == "" {
@@ -329,6 +330,10 @@ func (s *Server) guard(rl rule, next http.HandlerFunc) http.HandlerFunc {
 		}
 		if err != nil {
 			var locked *LockedError
+			if errors.As(err, &locked) && !strings.HasPrefix(r.URL.Path, "/api/") {
+				http.Error(w, err.Error(), http.StatusConflict) // a page or screen opened in a tab: words, not JSON
+				return
+			}
 			if errors.As(err, &locked) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusConflict)
@@ -366,6 +371,9 @@ func (s *Server) allowed(rl rule, r *http.Request, a Account) error {
 	}
 	if rl.operate != nil {
 		profiles := rl.operate(r)
+		if len(profiles) == 0 {
+			profiles = []string{"*"} // affects nothing hamstack can name: a grant on everything, not none at all
+		}
 		if !s.mayOperateNow(a, profiles) {
 			return fmt.Errorf("the %s account may only watch here: operating it needs a grant (an admin, on the station computer: hamstack dashboard access grant NAME PROFILE operate)", a.Name)
 		}
@@ -394,12 +402,15 @@ func (s *Server) mayOperateNow(a Account, profiles []string) bool {
 // Profiles is implemented by a backend that knows which profiles ("rig:ID", "station:ID") a service or a program
 // affects. Without it, operating anything needs a grant on every profile ("*").
 type Profiles interface {
-	ProfilesOf(kind, name string) []string // kind is "service" or "app"
+	ProfilesOf(kind, name string) []string // kind is "service", "app" or "rig" (the rig itself, if the station has it)
 }
 
 func (s *Server) profilesOf(kind, name string) []string {
 	if p, ok := s.be.(Profiles); ok {
 		return p.ProfilesOf(kind, name)
+	}
+	if kind == "rig" {
+		return []string{"rig:" + name} // a backend that cannot say: the rig as named
 	}
 	return []string{"*"}
 }
@@ -780,6 +791,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case !pwOK:
 			view.Error = "Wrong name or password."
+			s.audit(name, ip, "login.failed", "")
 		case acct.TOTP != "" && code == "":
 			view.NeedCode, view.Error = true, "Enter the code from your authenticator app, or one of your recovery codes."
 			s.unreserve(ip)

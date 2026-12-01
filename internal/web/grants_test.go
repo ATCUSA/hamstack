@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,6 +111,9 @@ func TestRevokingAGrantClosesAnOpenScreen(t *testing.T) {
 type profileBackend struct{ *fakeBackend }
 
 func (profileBackend) ProfilesOf(kind, name string) []string {
+	if kind == "rig" {
+		return []string{"rig:" + name}
+	}
 	if kind == "service" && name == "mercury@hf" {
 		return []string{"rig:hf"}
 	}
@@ -192,5 +196,79 @@ func TestAccountChangesAtOnceAreAllKept(t *testing.T) {
 	}
 	if _, grants, _ := LoadAccess(pwf); len(grants) != 20 {
 		t.Errorf("%d of 20 grants kept", len(grants))
+	}
+}
+
+// A backend that names nothing a route affects still leaves a member with no grants watching only.
+type nilProfiles struct{ *fakeBackend }
+
+func (nilProfiles) ProfilesOf(string, string) []string { return nil }
+
+func TestNothingNamedStillNeedsAGrant(t *testing.T) {
+	pwf := filepath.Join(t.TempDir(), "web-password")
+	h, _ := HashPassword("owner-pass")
+	_ = SavePasswordHash(pwf, h)
+	_ = AddAccount(pwf, "k0club", Member, "k0club-pass")
+	s := New(nilProfiles{&fakeBackend{}}, Options{PasswordFile: pwf, Logf: func(string, ...any) {}})
+	ts := newTLS(t, s)
+	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	for _, p := range []string{"/api/app/wsjtx/start", "/api/service/gpsd/start", "/api/rig/made-up/set"} {
+		if got := post(t, ts, member, p); got != http.StatusForbidden {
+			t.Errorf("%s with no grant: %d", p, got)
+		}
+	}
+}
+
+// An open screen closes when its rig is handed to someone else.
+func TestAScreenClosesWhenItsRigChangesHands(t *testing.T) {
+	oldEvery := relayCheckEvery
+	relayCheckEvery = 50 * time.Millisecond
+	defer func() { relayCheckEvery = oldEvery }()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); _, _ = c.Write([]byte("RFB 003.008\n")); _, _ = io.Copy(io.Discard, c) }()
+		}
+	}()
+	pwf := filepath.Join(t.TempDir(), "web-password")
+	h, _ := HashPassword("owner-pass")
+	_ = SavePasswordHash(pwf, h)
+	for _, n := range []string{"k0club", "k0eoc"} {
+		_ = AddAccount(pwf, n, Member, n+"-pass")
+		_ = SetGrant(pwf, n, "rig:hf", Operate)
+	}
+	ptt := &atomic.Bool{}
+	ts := newTLS(t, New(lockBackend{&fakeBackend{port: l.Addr().(*net.TCPAddr).Port}, ptt}, Options{PasswordFile: pwf, Logf: func(string, ...any) {}}))
+	club, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	eoc, _ := loginAs(t, ts, "k0eoc", "k0eoc-pass")
+	u, _ := url.Parse(ts.URL)
+	cfg, _ := websocket.NewConfig("wss://"+u.Host+"/ws/wsjtx", ts.URL)
+	cfg.Protocol = []string{"binary"}
+	cfg.TlsConfig = &tls.Config{InsecureSkipVerify: true}
+	for _, ck := range club.Jar.Cookies(u) {
+		cfg.Header.Add("Cookie", ck.Name+"="+ck.Value)
+	}
+	ws, err := websocket.DialConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	buf := make([]byte, 64)
+	if _, err := ws.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	lockPost(t, ts, eoc, "/api/locks/hf/request", "")
+	lockPost(t, ts, club, "/api/locks/hf/answer", `{"accept":true}`)
+	_ = ws.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := ws.Read(buf); err == nil || os.IsTimeout(err) {
+		t.Fatalf("the screen stayed open after the rig was handed over: %v", err)
 	}
 }

@@ -64,6 +64,9 @@ func (s *Server) locksPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	msg, err := s.lockAction(a, id, verb, body.Accept, body.Message)
+	if err == nil {
+		s.audit(a.Name, clientIP(r), "lock."+verb+".asked", id) // the address of whoever did it; the lock's own lines say what came of it
+	}
 	if err != nil {
 		replyErr(w, http.StatusBadRequest, err)
 		return

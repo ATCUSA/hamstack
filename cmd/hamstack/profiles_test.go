@@ -25,9 +25,20 @@ func TestProfilesOf(t *testing.T) {
 		{"service", "something", []string{"*"}},
 		{"app", "wsjtx", []string{"rig:hf"}},                // stops the HF modem only
 		{"app", "xastir", []string{"rig:hf", "rig:packet"}}, // not a radio program: every rig
+		{"app", "console", nil},
+		{"rig", "hf", []string{"rig:hf"}},
+		{"rig", "made-up", nil}, // not a rig the station has
 	} {
 		if got := profilesOf(cfg, c.kind, c.name); !slices.Equal(got, c.want) {
 			t.Errorf("%s %s: %v, want %v", c.kind, c.name, got, c.want)
 		}
+	}
+	// FT8 only: no rig with an HF modem, yet WSJT-X still uses the radio.
+	ft8 := config.Config{Rigs: []config.Rig{{ID: "hf", Modem: ""}}}
+	if got := profilesOf(ft8, "app", "wsjtx"); !slices.Equal(got, []string{"rig:hf"}) {
+		t.Errorf("a radio program with no HF modem: %v", got)
+	}
+	if got := patLockRigs(cfg); !slices.Equal(got, []string{"rig:hf", "rig:packet"}) {
+		t.Errorf("Pat can key any rig with a modem: %v", got)
 	}
 }

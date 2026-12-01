@@ -752,8 +752,18 @@ sc_relay() {
   eq "the member sees the station" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/state)" 200
   eq "the member changes no settings" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' -H 'X-Hamstack: 1' -H 'Origin: https://127.0.0.1:8443' -d '{"action":"test"}' https://127.0.0.1:8443/api/manage)" 403
   eq "without a grant the member is refused Pat's page (it can transmit)" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:9080/ui)" 403
-  expect_out "a grant to operate the station" "may now operate" hamstack dashboard access grant k0club station:k0test operate
+  expect_out "a grant to operate the station" "may now operate" bash -c "hamstack dashboard access grant k0club rig:dummy operate && hamstack dashboard access grant k0club station:k0test operate"
+  eq "Pat's page took the owner the rig, so the member is told who has it" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:9080/ui)" 409
+  curl -sk -b "$jar" -o /dev/null -X POST -H 'X-Hamstack: 1' -H 'Origin: https://127.0.0.1:8443' https://127.0.0.1:8443/api/locks/dummy/release
   eq "granted, Pat's page comes through" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:9080/ui)" 200
+  # One operator per radio: opening Pat's page took the rig; released, the owner takes it and the member must ask.
+  eq "the member releases the rig" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' -X POST -H 'X-Hamstack: 1' -H 'Origin: https://127.0.0.1:8443' https://127.0.0.1:8443/api/locks/dummy/release)" 200
+  curl -sk -b "$jar" -o /dev/null -X POST -H 'X-Hamstack: 1' -H 'Origin: https://127.0.0.1:8443' -H 'Content-Type: application/json' -d '{}' https://127.0.0.1:8443/api/rig/dummy/set
+  expect_out "the owner now holds the rig" '"holder":"owner"' curl -sk -b "$jar" https://127.0.0.1:8443/api/locks
+  eq "the member is told the rig is the owner's" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' -X POST -H 'X-Hamstack: 1' -H 'Origin: https://127.0.0.1:8443' -H 'Content-Type: application/json' -d '{}' https://127.0.0.1:8443/api/rig/dummy/set)" 409
+  eq "and can ask for it" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' -X POST -H 'X-Hamstack: 1' -H 'Origin: https://127.0.0.1:8443' https://127.0.0.1:8443/api/locks/dummy/request)" 200
+  expect_out "the owner sees the request" '"by":"k0club"' curl -sk -b "$jar" https://127.0.0.1:8443/api/locks
+  expect_out "the audit log has it" 'lock.request' curl -sk -b "$jar" https://127.0.0.1:8443/api/audit
   hamstack dashboard user remove k0club >/dev/null
   sleep 6 # logins of a removed account end within seconds
   eq "a removed account's login ends" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/state)" 401

@@ -43,12 +43,13 @@ each with its own password, kept hashed in `accounts.json` beside the password f
 
     hamstack dashboard access group eoc k0club k0eoc      # a group and its members
     hamstack dashboard access grant @eoc rig:hf operate   # its radio, modems and programs
-    hamstack dashboard access grant k0club station:k0test operate   # that station's Pat page
+    hamstack dashboard access grant k0club station:k0test operate   # its Pat page (with the rigs Pat uses)
     hamstack dashboard access list
 
 A profile is `rig:ID`, `station:ID`, or `*` for everything. "Operate" is what can make the radio transmit: rig control
 (frequency, mode, tune), starting and stopping a rig's services, ardopcf's screen, Data2G's page for that rig, and
-Pat's page for that station, and xara's screen for that rig. A radio program (WSJT-X, JS8Call, fldigi) needs it
+Pat's page (which needs the station and every rig with a modem, since Pat connects through any of them), and
+xara's screen for that rig. A radio program (WSJT-X, JS8Call, fldigi) needs it
 on every active rig with an HF modem, since opening one stops all of those modems; the other programs (FLRig,
 Xastir, the fl suite) need it on every active rig, since they can key a radio too. An open screen closes within
 seconds when its account loses the grant or the level it was opened with. Without a grant a member only watches. Anyone
@@ -74,9 +75,11 @@ or Release, frees the radio; an admin or owner can release anyone's after typing
 on that radio closes when it changes hands. Locks hold for the dashboard only: the terminal interface and the
 command line on the radio computer itself are not held by them.
 
-**Audit log.** Logins, logouts, account changes and every lock taken, released, requested, answered, handed over or
-forced are written to `~/.config/hamstack/audit.log` (readable by you only), with the account and address; admins
-and owners read it through `/api/audit`.
+**Audit log.** Logins (and wrong passwords), logouts, account and grant changes (from the dashboard or the command
+line) and every lock taken, released, requested, answered, handed over or forced are written to
+`~/.config/hamstack/audit.log` (readable by you only), with the account and, for what came through the dashboard,
+its address. At 1 MB it is moved to `audit.log.1` (one older file is kept). Admins and owners read it through
+`/api/audit`. Not logged yet: settings changes and individual transmit actions.
 
 **Two-factor sign-in** (the 6-digit codes of any authenticator app, TOTP): `hamstack dashboard user 2fa NAME` shows a
 key and an `otpauth://` address to add to the app, asks for a code to prove the app and this computer agree, then

@@ -565,7 +565,7 @@ func (webBackend) ModemPages() []web.ModemPage {
 	if st, ok := cfg.ActiveStation(); ok && cfg.PatRelayed() {
 		if _, p, err := net.SplitHostPort(st.HTTPAddr); err == nil {
 			if n, err := strconv.Atoi(p); err == nil {
-				out = append(out, web.ModemPage{Name: "pat", Title: "Pat (" + st.Callsign + ")", Port: config.PatPagePort(n), Target: n, Profiles: []string{"station:" + st.ID}})
+				out = append(out, web.ModemPage{Name: "pat", Title: "Pat (" + st.Callsign + ")", Port: config.PatPagePort(n), Target: n, Profiles: append([]string{"station:" + st.ID}, patLockRigs(cfg)...)})
 			}
 		}
 	}
@@ -633,13 +633,38 @@ func profilesOf(cfg config.Config, kind, name string) []string {
 		}
 		return []string{"*"}
 	}
+	if kind == "rig" { // a rig named in an address: only one the station has
+		if _, ok := cfg.RigByIDValue(name); ok {
+			return []string{"rig:" + name}
+		}
+		return nil
+	}
+	if name == "console" || name == "desktop" {
+		return nil // owners only, and no radio of their own to lock
+	}
 	radio := false
 	if a, ok := apps.Find(name); ok {
 		radio = a.Radio
 	}
+	var hf, all []string
+	for _, r := range cfg.ActiveRigs() {
+		all = append(all, "rig:"+r.ID)
+		if config.IsHFModem(r.Modem) {
+			hf = append(hf, "rig:"+r.ID)
+		}
+	}
+	if radio && len(hf) > 0 {
+		return hf
+	}
+	return all // a radio program with no HF modem to stop still uses a radio: every active rig
+}
+
+// patLockRigs are the rigs Pat's page can key: every active rig with a modem (HF, or Direwolf for packet), since Pat
+// connects through whichever the person picks.
+func patLockRigs(cfg config.Config) []string {
 	var out []string
 	for _, r := range cfg.ActiveRigs() {
-		if !radio || config.IsHFModem(r.Modem) {
+		if r.Modem != "" && r.Modem != "none" {
 			out = append(out, "rig:"+r.ID)
 		}
 	}

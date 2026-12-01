@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
+	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -63,12 +65,14 @@ func cmdDashboardUser(args []string) error {
 		if err := web.AddAccount(pwf, strings.ToLower(args[1]), level, pw); err != nil {
 			return err
 		}
+		cliAudit(pwf, "accounts.add", args[1]+" "+string(level))
 		fmt.Printf("account %s added (%s); it logs in with its name and password\n", strings.ToLower(args[1]), level)
 		return nil
 	case args[0] == "level" && len(args) == 3:
 		if err := web.SetAccountLevel(pwf, args[1], web.Level(args[2])); err != nil {
 			return err
 		}
+		cliAudit(pwf, "accounts.level", args[1]+" "+args[2])
 		fmt.Printf("%s is now %s\n", args[1], args[2])
 		return nil
 	case args[0] == "password" && len(args) == 2:
@@ -79,6 +83,7 @@ func cmdDashboardUser(args []string) error {
 		if err := web.SetAccountPassword(pwf, args[1], pw); err != nil {
 			return err
 		}
+		cliAudit(pwf, "accounts.password", args[1])
 		fmt.Printf("password changed for %s (its logins end within seconds)\n", args[1])
 		return nil
 	case args[0] == "2fa" && len(args) == 3 && args[2] == "off":
@@ -88,6 +93,7 @@ func cmdDashboardUser(args []string) error {
 		if err := web.SetAccountTwoFactor(pwf, args[1], "", nil); err != nil {
 			return err
 		}
+		cliAudit(pwf, "accounts.2fa-off", args[1])
 		fmt.Printf("two-factor sign-in is off for %s\n", args[1])
 		return nil
 	case args[0] == "2fa" && len(args) == 2:
@@ -100,6 +106,7 @@ func cmdDashboardUser(args []string) error {
 		if err := web.RemoveAccount(pwf, args[1]); err != nil {
 			return err
 		}
+		cliAudit(pwf, "accounts.remove", args[1])
 		fmt.Printf("account %s removed (its logins end within seconds)\n", args[1])
 		return nil
 	}
@@ -221,12 +228,14 @@ func cmdDashboardAccess(args []string) error {
 		if err := web.SetGrant(pwf, strings.ToLower(args[1]), args[2], web.Access(args[3])); err != nil {
 			return err
 		}
+		cliAudit(pwf, "access.grant", strings.ToLower(args[1])+" "+args[2]+" "+args[3])
 		fmt.Printf("%s may now %s %s\n", strings.ToLower(args[1]), args[3], args[2])
 		return nil
 	case len(args) == 3 && args[0] == "revoke":
 		if err := web.RemoveGrant(pwf, strings.ToLower(args[1]), args[2]); err != nil {
 			return err
 		}
+		cliAudit(pwf, "access.revoke", strings.ToLower(args[1])+" "+args[2])
 		fmt.Printf("%s's grant on %s is taken away\n", strings.ToLower(args[1]), args[2])
 		return nil
 	case len(args) >= 2 && args[0] == "group":
@@ -237,6 +246,7 @@ func cmdDashboardAccess(args []string) error {
 		if err := web.SetGroup(pwf, strings.ToLower(args[1]), members); err != nil {
 			return err
 		}
+		cliAudit(pwf, "access.group", strings.ToLower(args[1])+" "+strings.Join(members, ","))
 		if len(members) == 0 {
 			fmt.Printf("group %s removed, with its grants\n", strings.ToLower(args[1]))
 		} else {
@@ -245,4 +255,13 @@ func cmdDashboardAccess(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("%s", accessUsage)
+}
+
+// cliAudit writes the command line's account and grant changes to the dashboard's audit log, beside its accounts.
+func cliAudit(pwf, event, detail string) {
+	who := "command line"
+	if u, err := user.Current(); err == nil {
+		who += " (" + u.Username + ")"
+	}
+	web.AppendAudit(filepath.Join(filepath.Dir(pwf), "audit.log"), who, event, detail)
 }

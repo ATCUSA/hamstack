@@ -90,18 +90,6 @@ func (s *Server) takeLocks(a Account, profiles []string) error {
 	return nil
 }
 
-// heldByOther reports whether someone other than the account holds one of the rigs among profiles.
-func (s *Server) heldByOther(a Account, profiles []string) bool {
-	rigs := rigsOf(profiles)
-	if len(rigs) == 0 {
-		return false
-	}
-	s.lockMu.Lock()
-	defer s.lockMu.Unlock()
-	s.sweepLocksLocked()
-	return slices.ContainsFunc(rigs, func(id string) bool { l := s.locks[id]; return l != nil && l.Holder != a.Name })
-}
-
 // sweepLocksLocked does what time has decided; s.lockMu must be held. A lock whose holder has no login left is
 // released; a request past its time, or accepted, hands the rig over once it stops transmitting (or after
 // handoverWait, still without unkeying it), and an unanswered one also ends the old holder's logins.
@@ -109,6 +97,16 @@ func (s *Server) sweepLocksLocked() {
 	now := time.Now()
 	changed := false
 	for id, l := range s.locks {
+		if rq := l.Request; rq != nil && (!s.hasLogin(rq.By) || !s.mayOperateName(rq.By, id)) {
+			l.Request = nil // the asker logged out, or may no longer operate it
+			changed = true
+		}
+		if !s.mayOperateName(l.Holder, id) { // the holder lost its grant (or its account)
+			delete(s.locks, id)
+			s.audit(l.Holder, "", "lock.release", id+" (no longer allowed to operate it)")
+			changed = true
+			continue
+		}
 		rq := l.Request
 		if !s.hasLogin(l.Holder) { // nobody left to answer or to operate it
 			if rq != nil {
@@ -145,7 +143,7 @@ func (s *Server) sweepLocksLocked() {
 
 func (s *Server) handOverLocked(id string, l *radioLock, event, why string) {
 	s.audit(l.Request.By, "", event, id+" from "+l.Holder+" ("+why+")")
-	s.locks[id] = &radioLock{Holder: l.Request.By, Since: time.Now(), Notes: l.Notes}
+	s.locks[id] = &radioLock{Holder: l.Request.By, Since: time.Now()} // declines were the old holder's: they go
 }
 
 // transmitting reports whether a rig's PTT is on, as far as hamstack can read it.
@@ -218,7 +216,7 @@ func (s *Server) lockAction(a Account, id, action string, accept bool, message s
 		delete(s.locks, id)
 		s.audit(a.Name, "", "lock.release", id)
 		if l.Request != nil { // someone was waiting: it is theirs now
-			s.locks[id] = &radioLock{Holder: l.Request.By, Since: time.Now(), Notes: l.Notes}
+			s.locks[id] = &radioLock{Holder: l.Request.By, Since: time.Now()}
 			s.audit(l.Request.By, "", "lock.handover", id+" from "+a.Name+" (released)")
 			return id + " is released, and handed to " + l.Request.By + ", who asked for it.", nil
 		}
@@ -341,6 +339,9 @@ func (s *Server) audit(who, ip, event, detail string) {
 	if err := os.MkdirAll(filepath.Dir(s.opt.AuditFile), 0o755); err != nil {
 		return
 	}
+	if fi, err := os.Stat(s.opt.AuditFile); err == nil && fi.Size() > auditMax {
+		_ = os.Rename(s.opt.AuditFile, s.opt.AuditFile+".1")
+	}
 	f, err := os.OpenFile(s.opt.AuditFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		s.opt.Logf("dashboard: audit log: %v", err)
@@ -348,4 +349,23 @@ func (s *Server) audit(who, ip, event, detail string) {
 	}
 	defer f.Close()
 	_, _ = f.Write(append(line, '\n'))
+}
+
+// mayOperateName reports whether the named account may still operate a rig (owners and admins always).
+func (s *Server) mayOperateName(name, rig string) bool {
+	all, _ := LoadAccounts(s.opt.PasswordFile)
+	for _, a := range all {
+		if a.Name == name {
+			return s.mayOperateNow(a, []string{"rig:" + rig})
+		}
+	}
+	return false
+}
+
+// auditMax is the audit log's size before it is moved aside to audit.log.1 (one older file is kept).
+const auditMax = 1 << 20
+
+// AppendAudit adds a line to an audit log from outside the dashboard (the command line's account and grant changes).
+func AppendAudit(file, who, event, detail string) {
+	(&Server{opt: Options{AuditFile: file, Logf: func(string, ...any) {}}}).audit(who, "", event, detail)
 }

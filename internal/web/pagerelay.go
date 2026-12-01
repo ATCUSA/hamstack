@@ -30,7 +30,8 @@ type ModemPage struct {
 	Title  string // "Data2G (hf)"
 	Port   int
 	Target int
-	// Profiles are what the page operates ("station:ID" for Pat, "rig:ID" for a modem): a member needs a grant on them.
+	// Profiles are what the page operates: a member needs a grant on each, and the page takes the locks of the rigs
+	// among them. Pat's are its station and every rig it can connect through; a modem's, its rig.
 	Profiles []string
 }
 
@@ -109,8 +110,19 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			}
 			return false
 		}
-		if a := s.accountOf(r); s.allowed(pageRule, r, a) != nil || s.takeLocks(a, profiles) != nil {
-			http.Error(w, p.Title+"'s page can make the radio transmit: the "+a.Name+" account needs a grant to operate it (an admin, on the station computer: hamstack dashboard access grant "+a.Name+" PROFILE operate)", http.StatusForbidden)
+		lockRigs := profiles
+		a := s.accountOf(r)
+		if err := s.allowed(pageRule, r, a); err != nil {
+			var locked *LockedError
+			if errors.As(err, &locked) {
+				http.Error(w, p.Title+": "+err.Error(), http.StatusConflict)
+				return
+			}
+			http.Error(w, p.Title+"'s page can make the radio transmit: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		if err := s.takeLocks(a, lockRigs); err != nil {
+			http.Error(w, p.Title+": "+err.Error(), http.StatusConflict)
 			return
 		}
 		if (r.Method != http.MethodGet && r.Method != http.MethodHead || isUpgrade(r)) && (!sameOrigin(r) || isUpgrade(r) && r.Header.Get("Origin") == "") {
@@ -119,7 +131,10 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 		}
 		if isUpgrade(r) {
 			// Through the dashboard's own relay, so the socket closes when the login ends.
-			still := func() bool { return s.allowed(pageRule, r, s.accountOf(r)) == nil && samePage() }
+			still := func() bool {
+				a := s.accountOf(r)
+				return s.allowed(pageRule, r, a) == nil && s.takeLocks(a, lockRigs) == nil && samePage()
+			}
 			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutCookie(r.Header.Get("Cookie"), cookieName))
 			return
 		}

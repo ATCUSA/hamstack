@@ -2,9 +2,12 @@ package install
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/ATCUSA/hamstack/internal/catalog"
 	"github.com/ATCUSA/hamstack/internal/distro"
 )
 
@@ -117,5 +120,74 @@ func TestEverySourceBuildHasADisclaimer(t *testing.T) {
 				t.Errorf("%s disclaimer lacks %q:\n%s", name, want, notice)
 			}
 		}
+	}
+}
+
+// Ubuntu and Pop!_OS are the Debian family but lack some packages Debian ships (wsjtx-improved): a plan must not
+// ask apt for a package the package lists do not have.
+func TestAppPlanBuildsWhenTheDistributionLacksThePackage(t *testing.T) {
+	pkg := catalog.Package{Name: "demo", Binary: "demo", Distro: map[string][]string{"debian": {"demo"}},
+		Source: &catalog.Source{URL: "https://example.com/demo-{version}.tar.gz", Build: "make", Deps: map[string][]string{"debian": {"make"}}}}
+	e := env(distro.Debian, false)
+	e.Distro.Name = "Pop!_OS"
+	steps, _, err := AppPlan(context.Background(), e, pkg, "1.0", false)
+	if err != nil || !strings.Contains(steps[len(steps)-1].Display(), "apt-get install -y demo") {
+		t.Fatalf("with no lookup the catalog's package is used: %v %+v", err, steps)
+	}
+	e.PkgMissing = func(name string) bool { return name == "demo" }
+	steps, notice, err := AppPlan(context.Background(), e, pkg, "1.0", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range steps {
+		if strings.Contains(s.Display(), "install -y demo") {
+			t.Errorf("asked apt for a package it does not have: %s", s.Display())
+		}
+	}
+	if !strings.Contains(notice, "Pop!_OS has no demo package") {
+		t.Errorf("the notice must say why it builds: %q", notice)
+	}
+	pkg.Source = nil
+	if _, _, err := AppPlan(context.Background(), e, pkg, "1.0", false); err == nil || !strings.Contains(err.Error(), "Pop!_OS") {
+		t.Errorf("no package and no recipe must fail before anything runs, naming the distribution: %v", err)
+	}
+}
+
+func TestRunRefreshesPackageListsOnce(t *testing.T) {
+	e := env(distro.Debian, true)
+	a, _ := e.PkgSteps("Install a", "true")
+	b, _ := e.PkgSteps("Install b", "true")
+	var out strings.Builder
+	if err := Run(append(a, b...), Options{DryRun: true, Out: &out}); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out.String(), "apt-get update"); n != 1 {
+		t.Errorf("apt-get update %d times in one plan:\n%s", n, out.String())
+	}
+}
+
+func TestAptPolicyMissing(t *testing.T) {
+	for out, want := range map[string]bool{
+		"": true, // apt has never heard of it
+		"demo:\n  Installed: (none)\n  Candidate: (none)\n":                           true,
+		"demo:\n  Installed: (none)\n  Candidate: 2.7.0+repack-1\n  Version table:\n": false,
+	} {
+		if got := aptPolicyMissing(out); got != want {
+			t.Errorf("%q: missing=%v, want %v", out, got, want)
+		}
+	}
+}
+
+func TestFailedStepSaysWhatWasDoneAndWhatNext(t *testing.T) {
+	ok := func() error { return nil }
+	steps := []Step{{Desc: "Download a", Do: ok}, {Desc: "Install b", Do: func() error { return fmt.Errorf("exit status 100") }}, {Desc: "Install c", Do: ok}}
+	err := Run(steps, Options{Yes: true, Out: io.Discard})
+	for _, want := range []string{"step 2 (Install b) failed: exit status 100", "step 1 finished and is kept", "step 3 did not run", "then run it again"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in: %v", want, err)
+		}
+	}
+	if err := Run(steps[1:2], Options{Yes: true, Out: io.Discard}); err == nil || strings.Contains(err.Error(), "kept") {
+		t.Errorf("nothing finished, nothing to keep: %v", err)
 	}
 }

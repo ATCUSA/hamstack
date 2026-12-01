@@ -4,6 +4,9 @@
   </div>
   <p id="novnc-warning" class="warn" {{if .NoVNC}}hidden{{end}}>noVNC is not installed, so programs cannot open in the browser (Settings, Remote access can install it).</p>
   <div class="grid" id="apps"></div>
+  <details class="sec" data-key="installed" open><summary><h2>Installed</h2><span class="muted" id="installed-summary"></span></summary>
+    <div class="grid" id="installed"><p class="muted">Loading the list…</p></div>
+  </details>
   <details class="sec" data-key="available" open><summary><h2>Available to install</h2><span class="muted" id="available-summary"></span></summary>
     <div id="available"><p class="muted">Loading the list…</p></div>
   </details>
@@ -58,6 +61,17 @@ function renderApps(s) {
 }
 // The whole catalog, by category, loaded once (it is not a thing that changes every five seconds).
 const picked = new Set();
+// Every installed program, not only the ones with a screen above: an install should never seem to vanish.
+function renderInstalled(data) {
+  const have = (data.Programs || []).filter(p => p.Installed && p.Name !== "hamstack");
+  $("installed-summary").textContent = have.length + " installed";
+  $("installed").replaceChildren(...(have.length ? have.map(p => el("div", {className: "card app"},
+    el("h3", {textContent: p.Name}),
+    el("div", {className: "muted", textContent: p.Desc}),
+    el("div", {className: "muted", textContent: "version " + p.Installed + (p.Origin ? " · " + p.Origin : "") + (p.Status ? " · " + p.Status : "")}),
+    el("div", {className: "actions"}, p.AppID ? el("a", {className: "btn primary", href: "/vnc/" + encodeURIComponent(p.AppID), target: "_blank", rel: "noopener", textContent: "Open"}) : null, el("a", {className: "btn", href: "/updates", textContent: "Updates"}))))
+    : [el("p", {className: "muted", textContent: "Nothing installed yet."})]));
+}
 function renderAvailable(data) {
   const box = $("available"); box.replaceChildren();
   const todo = (data.Programs || []).filter(p => !p.Installed && p.Name !== "hamstack");
@@ -87,7 +101,7 @@ function renderAvailable(data) {
   box.prepend(bar); sync();
 }
 fetch("/api/manage", {cache: "no-store"}).then(r => r.ok ? r.json() : Promise.reject(new Error("the list of programs is unavailable")))
-  .then(renderAvailable).catch(e => { $("available").replaceChildren(el("p", {className: "bad", textContent: e.message})); });
+  .then(d => { renderInstalled(d); renderAvailable(d); }).catch(e => { $("installed").replaceChildren(); $("available").replaceChildren(el("p", {className: "bad", textContent: e.message})); });
 
 async function act(path, label) {
   say(label + "…");

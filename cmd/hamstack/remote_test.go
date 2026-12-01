@@ -89,3 +89,23 @@ func TestSelfUpdateNeverGoesBack(t *testing.T) {
 		}
 	}
 }
+
+func TestUnverifiedCompositorIsNamed(t *testing.T) {
+	if _, why := desktopBackend("wayland", "COSMIC"); !strings.Contains(why, "COSMIC") {
+		t.Errorf("the reason should name the desktop it saw: %q", why)
+	}
+}
+
+// Setup on Pop!_OS (COSMIC) stopped altogether when whole-desktop sharing could not be used: the rest must go on.
+func TestUnsupportedDesktopDoesNotStopTheDashboardInstall(t *testing.T) {
+	unsupported := func() (string, string) { return desktopBackend("wayland", "COSMIC") }
+	if want, note := desktopWanted(true, unsupported); want || !strings.Contains(note, "skipped") {
+		t.Errorf("want=%v note=%q", want, note)
+	}
+	if want, note := desktopWanted(true, func() (string, string) { return "wayvnc", "" }); !want || note != "" {
+		t.Errorf("a supported desktop is installed: %v %q", want, note)
+	}
+	if want, _ := desktopWanted(false, unsupported); want {
+		t.Error("not asked for")
+	}
+}

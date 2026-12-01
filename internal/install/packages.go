@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ATCUSA/hamstack/internal/catalog"
 	"github.com/ATCUSA/hamstack/internal/distro"
 	"github.com/ATCUSA/hamstack/internal/ledger"
 	"github.com/ATCUSA/hamstack/internal/versions"
@@ -31,13 +32,60 @@ type Env struct {
 	Sudo   bool   // sudo is available
 	Arch   string // runtime.GOARCH
 	Jobs   int    // parallel make jobs
+	// PkgMissing reports a distribution package the package lists definitely do not have; nil (or false when it
+	// cannot tell) means use the catalog's name. Debian derivatives share Debian's family but not all its packages.
+	PkgMissing func(name string) bool
 }
 
 // HostEnv describes the running system.
 func HostEnv() Env {
 	home, _ := os.UserHomeDir()
 	_, err := exec.LookPath("sudo")
-	return Env{Distro: distro.Detect(), Home: home, Root: os.Geteuid() == 0, Sudo: err == nil, Arch: runtime.GOARCH, Jobs: runtime.NumCPU()}
+	e := Env{Distro: distro.Detect(), Home: home, Root: os.Geteuid() == 0, Sudo: err == nil, Arch: runtime.GOARCH, Jobs: runtime.NumCPU()}
+	if e.Distro.Family == distro.Debian {
+		e.PkgMissing = aptMissing
+	}
+	return e
+}
+
+// aptMissing asks apt's package lists (no root needed) whether a package can be installed. With no lists at all
+// (a fresh container before its first apt-get update) it cannot tell, so it says no.
+func aptMissing(name string) bool {
+	if m, _ := filepath.Glob("/var/lib/apt/lists/*_Packages*"); len(m) == 0 {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "apt-cache", "policy", name).Output()
+	if err != nil {
+		return false
+	}
+	return aptPolicyMissing(string(out))
+}
+
+// aptPolicyMissing reads apt-cache policy's output: nothing at all for a name apt has never heard of, or
+// "Candidate: (none)" for one it knows but cannot install.
+func aptPolicyMissing(out string) bool {
+	for _, l := range strings.Split(out, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "Candidate:"); ok {
+			return strings.TrimSpace(v) == "(none)"
+		}
+	}
+	return true
+}
+
+// DistroPackages are pkg's distribution packages on this system: the catalog's names, or none when the package
+// lists say one of them is not there.
+func (e Env) DistroPackages(pkg catalog.Package) []string {
+	names := pkg.Distro[string(e.Distro.Family)]
+	if e.PkgMissing != nil {
+		for _, n := range names {
+			if e.PkgMissing(n) {
+				return nil
+			}
+		}
+	}
+	return names
 }
 
 func (e Env) prefix() string { return filepath.Join(e.Home, ".local") }
@@ -96,7 +144,7 @@ func (e Env) pkgSteps(desc string, pkgs ...string) ([]Step, error) {
 		if i < len(cmds)-1 {
 			d = "Refresh package lists"
 		}
-		st := Step{Desc: d, Cmd: c}
+		st := Step{Desc: d, Cmd: c, Refresh: i < len(cmds)-1}
 		if i == len(cmds)-1 {
 			st.Pkgs = pkgs
 		}

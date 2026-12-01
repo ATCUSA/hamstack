@@ -11,13 +11,14 @@ import (
 	"text/tabwriter"
 
 	"github.com/ATCUSA/hamstack/internal/catalog"
-	"github.com/ATCUSA/hamstack/internal/distro"
+	"github.com/ATCUSA/hamstack/internal/install"
 	"github.com/ATCUSA/hamstack/internal/versions"
 )
 
 // installMethod says how a program would be installed on this system.
-func installMethod(p catalog.Package, fam distro.Family) string {
-	f := string(fam)
+func installMethod(p catalog.Package, env install.Env) string {
+	f := string(env.Distro.Family)
+	pkgs := env.DistroPackages(p) // none where this distribution lacks the catalog's package (Ubuntu, Pop!_OS)
 	if p.Source != nil && p.Source.NotOn[f] != "" {
 		p.Source = nil // a recipe that cannot build here is no recipe
 	}
@@ -38,9 +39,9 @@ func installMethod(p catalog.Package, fam distro.Family) string {
 			return "downloaded (prebuilt, with its own libraries)"
 		}
 		return "downloaded or built from source"
-	case len(p.Distro[f]) > 0 && p.Source != nil:
+	case len(pkgs) > 0 && p.Source != nil:
 		return "distribution package, or built from source"
-	case len(p.Distro[f]) > 0:
+	case len(pkgs) > 0:
 		return "distribution package"
 	case p.Source != nil:
 		return "built from source"
@@ -52,7 +53,7 @@ func installMethod(p catalog.Package, fam distro.Family) string {
 
 // cmdInstallList prints every program with what it is, whether it is installed, and how it would be installed.
 func cmdInstallList() error {
-	fam := distro.Detect().Family
+	env := install.HostEnv()
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "PROGRAM\tWHAT\tINSTALLED\tHOW\tNEEDS\tSUGGESTS")
 	for _, c := range catalog.Categories {
@@ -67,7 +68,7 @@ func cmdInstallList() error {
 					inst += " (built by you)"
 				}
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", p.Name, p.Desc, inst, installMethod(p, fam), orDash(dependencyLabels(p.Requires)), orDash(dependencyLabels(p.Suggests)))
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", p.Name, p.Desc, inst, installMethod(p, env), orDash(dependencyLabels(p.Requires)), orDash(dependencyLabels(p.Suggests)))
 		}
 	}
 	return tw.Flush()
@@ -76,7 +77,7 @@ func cmdInstallList() error {
 // pickPrograms shows the catalog by category and lets the user choose what to install, by number or name.
 // Programs the configured setup needs and that are missing are pre-selected.
 func pickPrograms(a *asker, needed []string) ([]string, error) {
-	fam := distro.Detect().Family
+	env := install.HostEnv()
 	var order []catalog.Package
 	fmt.Fprintln(a.out, "Programs hamstack can install (and keep up to date):")
 	n := 0
@@ -103,7 +104,7 @@ func pickPrograms(a *asker, needed []string) ([]string, error) {
 			if slices.Contains(needed, p.Name) {
 				mark = "  <- your setup needs it"
 			}
-			fmt.Fprintf(a.out, "  %2d) %-15s %s\n      [%s; %s]%s\n", n, p.Name, p.Desc, state, installMethod(p, fam), mark)
+			fmt.Fprintf(a.out, "  %2d) %-15s %s\n      [%s; %s]%s\n", n, p.Name, p.Desc, state, installMethod(p, env), mark)
 			if len(p.Requires) > 0 {
 				fmt.Fprintf(a.out, "      needs: %s\n", dependencyLabels(p.Requires))
 			}

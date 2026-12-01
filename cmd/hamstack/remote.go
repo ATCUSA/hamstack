@@ -40,7 +40,10 @@ func desktopBackend(session, desktop string) (string, string) {
 			}
 		}
 		if !known {
-			return "", "Wayland compositor compatibility is unverified; no supported compositor identity was detected. Individual app displays remain available."
+			if desktop == "" {
+				return "", "Wayland compositor compatibility is unverified; no supported compositor identity was detected. Individual app displays remain available."
+			}
+			return "", "whole-desktop sharing is not verified on " + desktop + " (it needs wayvnc's screen capture and virtual input); individual app displays remain available"
 		}
 		return "wayvnc", "Requires a compositor supporting Wayland screen capture and virtual input (for example Sway or Hyprland)"
 	}

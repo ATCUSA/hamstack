@@ -22,11 +22,21 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 		return nil, "", fmt.Errorf("%s", pkg.Manual)
 	}
 	fam := string(e.Distro.Family)
-	if names := pkg.Distro[fam]; len(names) > 0 && !fromSource {
+	names := e.DistroPackages(pkg)
+	if len(names) > 0 && !fromSource {
 		s, err := e.pkgStepsFor(ledger.App, pkg.Name, "Install "+pkg.Name+" with the system package manager", names...)
 		return s, "", err
 	}
+	// The catalog names a package for this family that this distribution does not have (Ubuntu and Pop!_OS lack
+	// some of Debian's): build it, and say why, rather than let apt fail halfway through a plan.
+	lacks := ""
+	if len(pkg.Distro[fam]) > 0 && len(names) == 0 && !fromSource {
+		lacks = fmt.Sprintf("%s has no %s package (checked its package lists)", e.Distro.Name, strings.Join(pkg.Distro[fam], ", "))
+	}
 	if pkg.Source == nil {
+		if lacks != "" {
+			return nil, "", fmt.Errorf("%s, and hamstack has no source recipe for %s: install it another way", lacks, pkg.Name)
+		}
 		if fam == "arch" && len(pkg.AUR) > 0 {
 			return nil, "", ErrAUR{Pkgs: pkg.AUR}
 		}
@@ -137,7 +147,11 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 	default:
 		return nil, "", fmt.Errorf("%s: unknown build kind %q", pkg.Name, src.Build)
 	}
-	return steps, SourceNotice(e, pkg, latest, url), nil
+	notice = SourceNotice(e, pkg, latest, url)
+	if lacks != "" {
+		notice = lacks + ", so hamstack will build it from source.\n" + notice
+	}
+	return steps, notice, nil
 }
 
 // finishBuild checks the program landed where it should and records its version, which Qt programs cannot print.

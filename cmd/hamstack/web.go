@@ -316,7 +316,11 @@ func webOn(args []string) error {
 	if env.Distro.Family == distro.Arch && noVNCDir() == "" {
 		fmt.Println("noVNC (the browser viewer for programs shown through the dashboard) is only in the AUR on Arch, and hamstack does not build AUR packages: install the \"novnc\" AUR package yourself to open programs in the browser. The dashboard itself runs without it.")
 	}
-	steps, err := remoteInstallSteps(*desktop)
+	withDesktop, skipped := desktopWanted(*desktop, desktopCapability)
+	if skipped != "" {
+		fmt.Println(skipped)
+	}
+	steps, err := remoteInstallSteps(withDesktop)
 	if err != nil {
 		return err
 	}
@@ -895,4 +899,16 @@ func standbyRows(r config.Rig) []web.Service {
 			Note: "set up on " + r.ID + ", which runs " + orDash(r.Modem) + " now", SwitchRig: r.ID, SwitchFrom: r.Modem})
 	}
 	return out
+}
+
+// desktopWanted decides whether to install whole-desktop sharing. It is an extra: where this desktop cannot do it,
+// the dashboard and app displays are still installed and setup carries on, with the reason shown.
+func desktopWanted(want bool, capability func() (string, string)) (bool, string) {
+	if !want {
+		return false, ""
+	}
+	if bin, why := capability(); bin == "" {
+		return false, "Whole-desktop sharing skipped: " + why
+	}
+	return true, ""
 }

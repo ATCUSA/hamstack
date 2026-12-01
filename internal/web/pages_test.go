@@ -13,7 +13,7 @@ func TestPagesRenderWithNavigation(t *testing.T) {
 	login(t, ts, c, "secret-pass")
 	want := map[string][]string{
 		"/":         {`id="rig-section"`, `id="glance"`},
-		"/apps":     {`id="apps"`, `id="remote-checks"`},
+		"/apps":     {`id="apps"`, `id="installed"`, `id="remote-checks"`},
 		"/services": {`id="services"`},
 		"/updates":  {`id="manage-nav"`, `"Updates,Programs,System,Maintenance"`},
 		"/settings": {`id="manage-nav"`, `"Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,GPS,Doctor"`},

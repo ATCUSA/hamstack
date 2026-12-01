@@ -32,6 +32,8 @@ type Step struct {
 	// Track, if set, is called just before the step runs and returns what to call once it has succeeded, which
 	// gives the changes to record. Looking first is what tells a change from something that was already so.
 	Track func() func() []ledger.Change
+	// Refresh marks a package-list refresh (apt-get update): one per plan is enough, so Run drops the later ones.
+	Refresh bool
 }
 
 // Display is the one-line form shown to the user.
@@ -59,6 +61,7 @@ func Run(steps []Step, o Options) error {
 	if o.In == nil {
 		o.In = os.Stdin
 	}
+	steps = oneRefresh(steps)
 	if len(steps) == 0 {
 		fmt.Fprintln(o.Out, "Nothing to install.")
 		return nil
@@ -108,13 +111,48 @@ func Run(steps []Step, o Options) error {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("step %d (%s) failed: %w", i+1, s.Desc, err)
+			return fmt.Errorf("step %d (%s) failed: %w%s", i+1, s.Desc, err, afterFailure(i, len(steps)))
 		}
 		if err := done(); err != nil {
 			fmt.Fprintf(o.Out, "  note: could not record this change for 'hamstack uninstall': %v\n", err)
 		}
 	}
 	return nil
+}
+
+// afterFailure tells someone whose plan stopped at step i (0-based) what state it left and what to do: finished
+// steps are kept (an install already done is skipped next time), later ones never ran.
+func afterFailure(i, n int) string {
+	msg := ""
+	switch i {
+	case 0:
+	case 1:
+		msg += "\n  step 1 finished and is kept"
+	default:
+		msg += fmt.Sprintf("\n  steps 1-%d finished and are kept", i)
+	}
+	switch {
+	case n-i-1 == 1:
+		msg += fmt.Sprintf("\n  step %d did not run", n)
+	case n-i-1 > 1:
+		msg += fmt.Sprintf("\n  steps %d-%d did not run", i+2, n)
+	}
+	return msg + "\n  fix what the output above says, then run it again"
+}
+
+// oneRefresh keeps the first package-list refresh of a plan and drops the rest: each program's package step
+// carries its own, and installing three programs should not update the lists three times.
+func oneRefresh(steps []Step) []Step {
+	out := make([]Step, 0, len(steps))
+	seen := false
+	for _, s := range steps {
+		if s.Refresh && seen {
+			continue
+		}
+		seen = seen || s.Refresh
+		out = append(out, s)
+	}
+	return out
 }
 
 // Confirm asks a yes/no question. An empty answer returns def.

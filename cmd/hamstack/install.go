@@ -207,7 +207,7 @@ func buildInstallStepsSrc(names []string, force bool, fromSource map[string]bool
 			s, err = install.Data2GPlan(ctx, env)
 		default:
 			var latest string
-			if len(pkg.Distro[string(env.Distro.Family)]) == 0 || fromSource[n] {
+			if len(env.DistroPackages(pkg)) == 0 || fromSource[n] {
 				latest, _ = versions.Latest(ctx, pkg) // "" when it cannot be looked up: AppPlan says so if a build needs it
 			}
 			var nt string

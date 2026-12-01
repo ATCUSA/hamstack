@@ -485,7 +485,7 @@ func cmdUninstall(args []string) error {
 		if err != nil {
 			return err
 		}
-		b, err := backupSteps(f.home, dir)
+		b, err := backupSteps(f.home, dir, f.cfgDir, []string{f.cfgDir, f.stateDir, f.cacheDir, f.shareDir})
 		if err != nil {
 			return err
 		}

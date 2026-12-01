@@ -68,14 +68,23 @@ func TestFinishAppLinksAndReplacesALooseCopy(t *testing.T) {
 	write(t, filepath.Join(app, "share", "fldigi", "data"))
 	mine := filepath.Join(local, "share", "applications", "flmsg.desktop") // not fldigi's: left alone
 	write(t, mine)
-	loose := []string{filepath.Join(local, "bin", "fldigi"), filepath.Join(local, "share", "fldigi", "old")}
+	write(t, filepath.Join(app, "share", "applications", "flmsg.desktop"))
+	other := filepath.Join(local, "share", "icons", "hicolor", "48x48", "apps", "flmsg.png") // another install's link
+	write(t, filepath.Join(app, "share", "icons", "hicolor", "48x48", "apps", "flmsg.png"))
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/opt/flmsg/flmsg.png", other); err != nil {
+		t.Fatal(err)
+	}
+	// The earlier loose install: its program, data, and its own menu entry (a plain file, replaced by the link).
+	loose := []string{filepath.Join(local, "bin", "fldigi"), filepath.Join(local, "share", "fldigi", "old"), filepath.Join(local, "share", "applications", "fldigi.desktop")}
 	for _, p := range loose {
 		write(t, p)
 	}
 	if err := ledger.Add(e.Home, ledger.Change{Kind: ledger.Files, Role: ledger.App, For: "fldigi", Names: loose}); err != nil {
 		t.Fatal(err)
 	}
-	done := TrackApp(e, "fldigi")()
 	if err := finishApp(e, "fldigi"); err != nil {
 		t.Fatal(err)
 	}
@@ -94,13 +103,45 @@ func TestFinishAppLinksAndReplacesALooseCopy(t *testing.T) {
 	if _, err := os.Stat(mine); err != nil {
 		t.Error("another program's file must stay")
 	}
-	changes, _ := ledger.Load(e.Home)
-	if len(changes) != 0 {
-		t.Errorf("the loose copy's record must go: %+v", changes)
+	if fi, err := os.Lstat(mine); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+		t.Error("another program's file must not be replaced by a link")
 	}
-	rec := done()
-	if len(rec) != 1 || !slices.Contains(rec[0].Names, app) || !slices.Contains(rec[0].Names, filepath.Join(local, "bin", "fldigi")) ||
-		!slices.Contains(rec[0].Names, filepath.Join(local, "share", "applications", "fldigi.desktop")) {
-		t.Errorf("the record must hold the folder and every link: %+v", rec)
+	if to, _ := os.Readlink(other); to != "/opt/flmsg/flmsg.png" {
+		t.Errorf("another install's link must stay: %q", to)
+	}
+	rec, _ := recordedFiles(e, "fldigi")
+	for _, want := range []string{app, filepath.Join(local, "bin", "fldigi"), filepath.Join(local, "share", "applications", "fldigi.desktop")} {
+		if !slices.Contains(rec, want) {
+			t.Errorf("the record must hold %s: %v", want, rec)
+		}
+	}
+	if slices.Contains(rec, filepath.Join(local, "share", "fldigi", "old")) || slices.Contains(rec, other) || slices.Contains(rec, mine) {
+		t.Errorf("only the folder and its own links: %v", rec)
+	}
+}
+
+// A loose file that cannot be removed stays on record, so uninstall still knows of it.
+func TestFinishAppKeepsTheRecordOfWhatItCouldNotRemove(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can remove anything")
+	}
+	e := env(distro.Debian, false)
+	e.Home = t.TempDir()
+	local := filepath.Join(e.Home, ".local")
+	write(t, filepath.Join(e.AppDir("demo"), "bin", "demo"))
+	stuck := filepath.Join(local, "share", "demo", "data")
+	write(t, stuck)
+	if err := ledger.Add(e.Home, ledger.Change{Kind: ledger.Files, Role: ledger.App, For: "demo", Names: []string{stuck}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Dir(stuck), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(filepath.Dir(stuck), 0o755)
+	if err := finishApp(e, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := recordedFiles(e, "demo"); !slices.Contains(rec, stuck) || !slices.Contains(rec, e.AppDir("demo")) {
+		t.Errorf("both the new folder and the stuck file stay on record: %v", rec)
 	}
 }

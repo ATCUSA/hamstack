@@ -17,13 +17,16 @@ program, and only one person can transmit at a time.
 
 ## Decisions (owner, 2026-12-01)
 
-1. **Two install modes.** *User install* stays exactly as it is. *System install* installs once for the whole computer,
-   and every person reaches it through hamstack accounts.
+1. **Two install modes.** A *user install* keeps today's layout: programs, config and systemd user units in that
+   Linux user's home, with no service account. Its single dashboard password becomes the first owner account when
+   accounts arrive (phase 2), and more accounts can be added there too. A *system install* installs once for the
+   whole computer, and every person reaches it through hamstack accounts.
 2. **The system install is run by one service account.** A `hamstack` system user owns the radios, ports and programs,
    so there is one owner of each resource and nothing to conflict.
 3. **hamstack accounts are not Linux accounts.** A person can have a hamstack account without any login on the
-   computer (someone using the station over the network). A Linux user can be linked to a hamstack account so the CLI
-   and TUI work for them without typing a password.
+   computer (someone using the station over the network). A Linux user that one person uses can be linked to that
+   person's hamstack account so the CLI and TUI work without typing a password. A Linux account that several people
+   share is never linked: everyone on it signs in with their own hamstack account, so the audit log says who did what.
 4. **Access is role-based, per profile.** A person can have access to several profiles, and a profile can be shared by
    several people.
 5. **Admin levels.** Some accounts administer the station; others only use what they are given.
@@ -95,8 +98,9 @@ grant level capped at **compose** for that rig while it is held: they can watch 
 - **Forced unlock:** an admin or owner can release any lock at once (for someone who walked away logged in). It asks
   for their password again and is written to the audit log.
 - **Safety, always:** a handover never happens mid-transmission. hamstack waits for PTT to drop and for a Pat
-  connection to finish, up to a limit, and then ends it cleanly. It unkeys only if hamstack keyed (rule 6: rigctld is
-  shared, and a blind unkey cuts another program's over). Locks are kept in the service's memory and in
+  connection to finish, up to a limit, and then ends it cleanly. It unkeys only if hamstack keyed (the transmit rule in
+  `docs/tasks.md`, "What every agent must know", item 6: rigctld is shared, and a blind unkey cuts another program's
+  over). Locks are kept in the service's memory and in
   `/var/lib/hamstack`, so a restart does not leave a radio claimed by nobody or by two people.
 
 ## Audit log

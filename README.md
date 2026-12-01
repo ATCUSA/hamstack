@@ -578,9 +578,9 @@ It asks one question: keep the ham radio programs hamstack installed, or remove 
 - **Backup (optional):** uninstall offers to copy the programs' settings and data, and hamstack's config, to a folder
   you pick first (`--backup DIR`, a new or empty folder), to use them on a computer without hamstack. It is a plain
   `cp -a` shown before it runs (hamstack never opens Pat's config, which holds your Winlink password, so keep the
-  backup private). What it copies: `~/.config/hamstack`, Pat (`~/.config/pat`, `~/.local/share/pat`), WSJT-X and
-  JS8Call (their `.ini` in `~/.config` and folder in `~/.local/share`), `~/.fldigi`, `~/.flrig`, `~/.nbems` and
-  `~/.xastir`, where they exist.
+  backup private). What it copies: hamstack's config (from `XDG_CONFIG_HOME` when that is set), Pat (`~/.config/pat`, `~/.local/share/pat`), WSJT-X and
+  JS8Call (their `.ini` in `~/.config` and folder in `~/.local/share`), `~/.fldigi`, `~/.flrig`, `~/.flmsg`,
+  `~/.flamp`, `~/.nbems` and `~/.xastir`, where they exist. The folder must not be one uninstall removes.
 
 hamstack knows what to undo because it writes each change down as it makes it, in
 `~/.local/share/hamstack/changes.json`: only real changes, so a package that was already installed or a group

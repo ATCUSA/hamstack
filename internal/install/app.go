@@ -96,7 +96,7 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 			Step{Desc: "Compile " + pkg.Name + " (this is the slow part)", Do: func() error {
 				return runIn(dir, "make", fmt.Sprintf("-j%d", e.Jobs), "V=0") // V=0: one line per file, not the whole compiler command
 			}},
-			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Track: TrackApp(e, pkg.Name), Do: func() error {
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Do: func() error {
 				if err := runIn(dir, "make", "install"); err != nil {
 					return err
 				}
@@ -108,7 +108,7 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 			Step{Desc: "Compile " + pkg.Name, Do: func() error {
 				return runIn(dir, append([]string{"make", fmt.Sprintf("-j%d", e.Jobs)}, src.Args...)...)
 			}},
-			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Track: TrackApp(e, pkg.Name), Do: func() error {
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Do: func() error {
 				if err := installProgram(filepath.Join(dir, pkg.Binary), filepath.Join(app, "bin", pkg.Binary)); err != nil {
 					return err
 				}
@@ -124,7 +124,7 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 			Step{Desc: "Compile " + pkg.Name + " (this is the slow part)", Do: func() error {
 				return runIn("", "cmake", "--build", build(), "-j", fmt.Sprint(e.Jobs))
 			}},
-			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Track: TrackApp(e, pkg.Name), Do: func() error {
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Do: func() error {
 				// Some projects install files to fixed paths such as /usr/share/applications whatever the prefix. Install
 				// into a staging folder instead, then move everything under the prefix: nothing is written outside it.
 				stage := filepath.Join(work, "stage")

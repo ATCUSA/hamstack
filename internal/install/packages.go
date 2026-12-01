@@ -328,7 +328,7 @@ func MercuryPlan(ctx context.Context, e Env, latest string) ([]Step, error) {
 			work, src, err = fetchSource("mercury", url, "")
 			return err
 		}},
-		Step{Desc: fmt.Sprintf("Build and install Mercury to %s", e.AppDir(Mercury)), Track: TrackApp(e, Mercury), Do: func() error {
+		Step{Desc: fmt.Sprintf("Build and install Mercury to %s", e.AppDir(Mercury)), Do: func() error {
 			args := []string{"-C", src, fmt.Sprintf("-j%d", e.Jobs), "install", "prefix=" + e.AppDir(Mercury), "GIT_HASH=" + tag}
 			fmt.Println("$ make " + strings.Join(args, " "))
 			if err := runStreaming("make", args...); err != nil {
@@ -424,7 +424,7 @@ func HamlibSourcePlan(ctx context.Context, e Env) ([]Step, string, error) {
 			fmt.Printf("compile took %s\n", time.Since(start).Round(time.Second))
 			return nil
 		}},
-		Step{Desc: fmt.Sprintf("Install hamlib to %s", e.AppDir(Hamlib)), Track: TrackApp(e, Hamlib), Do: func() error {
+		Step{Desc: fmt.Sprintf("Install hamlib to %s", e.AppDir(Hamlib)), Do: func() error {
 			if err := runStreaming("make", "-C", src, "install"); err != nil {
 				return err
 			}

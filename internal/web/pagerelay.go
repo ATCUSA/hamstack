@@ -90,7 +90,12 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 				html.EscapeString(p.Title), html.EscapeString(p.Title), html.EscapeString(dash))
 			return
 		}
-		if a := s.accountOf(r); !s.mayOperateNow(a, p.Profiles) {
+		profiles := p.Profiles
+		if len(profiles) == 0 {
+			profiles = []string{"*"} // a page that names nothing it operates needs a grant on everything
+		}
+		pageRule := operating(func(*http.Request) []string { return profiles })
+		if a := s.accountOf(r); s.allowed(pageRule, r, a) != nil {
 			http.Error(w, p.Title+"'s page can make the radio transmit: the "+a.Name+" account needs a grant to operate it (ask an admin: Settings, Accounts)", http.StatusForbidden)
 			return
 		}
@@ -100,7 +105,8 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 		}
 		if isUpgrade(r) {
 			// Through the dashboard's own relay, so the socket closes when the login ends.
-			s.relayWS(w, r, p.Target, p.Title, r.URL.RequestURI(), withoutCookie(r.Header.Get("Cookie"), cookieName))
+			still := func() bool { return s.allowed(pageRule, r, s.accountOf(r)) == nil }
+			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutCookie(r.Header.Get("Cookie"), cookieName))
 			return
 		}
 		proxy.ServeHTTP(w, r)

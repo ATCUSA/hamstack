@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -163,16 +162,4 @@ func (s *Server) accountOf(r *http.Request) Account {
 func requestAccount(r *http.Request) Account {
 	a, _ := r.Context().Value(accountKey{}).(Account)
 	return a
-}
-
-// ownerScreens keeps the browser console (a shell as this computer's user, who owns the password and account files)
-// and the whole desktop to owner accounts: with either, any account could make itself the owner.
-func ownerScreens(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if n := r.PathValue("name"); (n == "console" || n == "desktop") && !requestAccount(r).Level.AtLeast(Owner) {
-			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot open this: the console and the whole desktop are for owner accounts", requestAccount(r).Name))
-			return
-		}
-		next(w, r)
-	}
 }

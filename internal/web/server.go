@@ -218,6 +218,7 @@ type rule struct {
 	public  bool
 	min     Level
 	operate func(*http.Request) []string
+	screens bool // the route's {name} can be the console or the whole desktop: those are for owners
 }
 
 var (
@@ -229,6 +230,11 @@ var (
 
 func operating(profiles func(*http.Request) []string) rule {
 	return rule{min: Member, operate: profiles}
+}
+
+// screen is operating for a program's screen, whose name can also be the owner-only console or desktop.
+func screen(profiles func(*http.Request) []string) rule {
+	return rule{min: Member, operate: profiles, screens: true}
 }
 
 // rigOf is the rig a route names in its path.
@@ -269,14 +275,14 @@ func (s *Server) routes() []route {
 		{"POST /api/rig/{id}/set", operating(rigOf("id")), s.action(s.rigSet)},
 		{"POST /api/rig/{id}/tune", operating(rigOf("id")), s.action(s.rigTune)},
 		{"POST /api/rig/{id}/abort", view, s.action(s.rigAbort)}, // stopping a transmission makes nothing more dangerous
-		{"GET /vnc/{name}", operating(programs), ownerScreens(s.vnc)},
-		{"GET /ws/{name}", operating(programs), ownerScreens(s.ws)},
+		{"GET /vnc/{name}", screen(programs), s.vnc},
+		{"GET /ws/{name}", screen(programs), s.ws},
 		{"GET /ardop/{rig}/{$}", operating(rigOf("rig")), s.ardopFile("/")}, // ardopcf's screen has buttons that make it send
 		{"GET /ardop/{rig}/webgui.js", operating(rigOf("rig")), s.ardopFile("/webgui.js")},
 		{"GET /ardop/{rig}/ws", operating(rigOf("rig")), s.ardopWS},
-		{"GET /xara/{rig}/{$}", view, s.xaraFile}, // xara's screen is shown, not used: no input reaches xara
-		{"GET /xara/{rig}/ws", view, s.xaraWS},
-		{"GET /xara/{rig}/{file}", view, s.xaraFile},
+		{"GET /xara/{rig}/{$}", operating(rigOf("rig")), s.xaraFile}, // the relay passes the browser's input on to xara
+		{"GET /xara/{rig}/ws", operating(rigOf("rig")), s.xaraWS},
+		{"GET /xara/{rig}/{file}", operating(rigOf("rig")), s.xaraFile},
 		{"GET /novnc/", view, func(w http.ResponseWriter, r *http.Request) {
 			dir := s.noVNCDir()
 			if dir == "" {
@@ -305,17 +311,40 @@ func (s *Server) guard(rl rule, next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { http.Error(w, "forbidden", http.StatusForbidden) }
 	}
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
-		a := requestAccount(r)
-		if !a.Level.AtLeast(rl.min) {
-			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot do this: it needs an account with the %s level or higher (ask the station's owner)", a.Name, rl.min))
+		if err := s.allowed(rl, r, requestAccount(r)); err != nil {
+			replyErr(w, http.StatusForbidden, err)
 			return
 		}
-		if rl.operate != nil && !s.mayOperateNow(a, rl.operate(r)) {
-			replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account may only watch here: operating it needs a grant from an admin (Settings, Accounts)", a.Name))
-			return
-		}
-		next(w, r)
+		// An open screen asks again every few seconds, so a revoked grant or a lowered level closes it.
+		still := func() bool { return s.allowed(rl, r, s.accountOf(r)) == nil }
+		next(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)))
 	})
+}
+
+type stillKey struct{}
+
+// stillAllowed reports whether the request's account may still do what it was let in for. A request that came by no
+// route's rule may not.
+func stillAllowed(r *http.Request) bool {
+	f, ok := r.Context().Value(stillKey{}).(func() bool)
+	return ok && f()
+}
+
+// allowed checks a rule for an account: its level, for a screen route the owner-only console and desktop, and the
+// grants for what it operates.
+func (s *Server) allowed(rl rule, r *http.Request, a Account) error {
+	if !a.Level.AtLeast(rl.min) {
+		return fmt.Errorf("the %s account cannot do this: it needs an account with the %s level or higher (ask the station's owner)", a.Name, rl.min)
+	}
+	if rl.screens {
+		if n := r.PathValue("name"); (n == "console" || n == "desktop") && !a.Level.AtLeast(Owner) {
+			return fmt.Errorf("the %s account cannot open this: the console and the whole desktop are for owner accounts", a.Name)
+		}
+	}
+	if rl.operate != nil && !s.mayOperateNow(a, rl.operate(r)) {
+		return fmt.Errorf("the %s account may only watch here: operating it needs a grant from an admin (Settings, Accounts)", a.Name)
+	}
+	return nil
 }
 
 // mayOperateNow is mayOperate with the station's current groups and grants.
@@ -951,7 +980,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 				case <-done:
 					return
 				case <-tick.C:
-					if !s.sessionAlive(key, typed.Swap(false)) {
+					if !s.sessionAlive(key, typed.Swap(false)) || !stillAllowed(r) {
 						s.opt.Logf("dashboard: %s: closed, its login ended", name)
 						return
 					}

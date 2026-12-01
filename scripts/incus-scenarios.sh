@@ -752,7 +752,7 @@ sc_relay() {
   eq "the member sees the station" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/state)" 200
   eq "the member changes no settings" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' -H 'X-Hamstack: 1' -H 'Origin: https://127.0.0.1:8443' -d '{"action":"test"}' https://127.0.0.1:8443/api/manage)" 403
   eq "without a grant the member is refused Pat's page (it can transmit)" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:9080/ui)" 403
-  expect_out "a grant to operate the station" "may now operate" hamstack dashboard access grant k0club '*' operate
+  expect_out "a grant to operate the station" "may now operate" hamstack dashboard access grant k0club station:k0test operate
   eq "granted, Pat's page comes through" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:9080/ui)" 200
   hamstack dashboard user remove k0club >/dev/null
   sleep 6 # logins of a removed account end within seconds

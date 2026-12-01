@@ -43,6 +43,8 @@ func ownerOnly(r ManagementRequest) bool {
 			return true
 		case r.ID == "two-factor": // turning it off weakens every login
 			return r.Value != "on"
+		case r.ID == "pat-page" || r.ID == "data2g-page": // off, the page leaves the dashboard's login for the station's own access
+			return r.Value != "on"
 		case r.ID == "expert" || strings.HasSuffix(r.ID, ":ardop-gui") || strings.HasSuffix(r.ID, ":xara-registered"):
 			return r.Value == "on" // turning them off makes nothing more dangerous
 		}

@@ -314,8 +314,8 @@ var profileName = regexp.MustCompile(`^(\*|(rig|station):[A-Za-z0-9._-]{1,32})$`
 
 // SetGrant gives to (an account, or "@group") access on profile, replacing what it had there.
 func SetGrant(pwFile, to, profile string, level Access) error {
-	if level != View && level != Operate {
-		return fmt.Errorf("%q is not an access level: use view or operate", level)
+	if level != Operate {
+		return fmt.Errorf("%q is not an access level to grant: use operate (every member can already view)", level)
 	}
 	if !profileName.MatchString(profile) {
 		return fmt.Errorf("%q is not a profile: use rig:ID, station:ID or * (all of them)", profile)

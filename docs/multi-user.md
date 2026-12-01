@@ -141,3 +141,8 @@ read it in the dashboard. Station logs for served agencies often need exactly th
    steps) on the standard library. Each account enrolls with a QR code in the dashboard, or its key or
    `otpauth://` address and gets single-use recovery codes, and an
    owner can reset another account's second factor.
+5. **A radio program counts as using every rig it affects** (2026-12-01): opening WSJT-X, JS8Call or fldigi stops
+   the HF modem of every active rig, so operating one needs a grant on each of those rigs. The other programs
+   (FLRig, Xastir, the fl suite) count as every active rig, since they can key a radio too.
+6. **The QR code for two-factor setup uses `rsc.io/qr`** (2026-12-01), drawn on the server, so the page loads no
+   outside code.

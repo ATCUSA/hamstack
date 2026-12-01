@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ATCUSA/hamstack/internal/apps"
 	"github.com/ATCUSA/hamstack/internal/config"
 	"github.com/ATCUSA/hamstack/internal/rigctl"
 	"github.com/ATCUSA/hamstack/internal/svc"
@@ -608,12 +609,14 @@ func (webBackend) ArdopScreen(rigID string) (int, bool) {
 	return config.ArdopGUIPort(*r), true
 }
 
-// ProfilesOf is what a service or a program affects, for the dashboard's grants (docs/multi-user.md): a member needs a
-// grant to operate each of them. A rig's services are that rig's; Pat is the active station's; gpsd has no radio. A
-// radio program counts as using every active rig, because opening one stops every rig's HF modem (owner's decision
-// 2026-12-01), and so do the other programs, which can key a radio too (FLRig, Xastir through Direwolf).
-func (webBackend) ProfilesOf(kind, name string) []string {
-	cfg := loadCfg()
+// ProfilesOf is what a service or a program affects, for the dashboard's grants (docs/multi-user.md).
+func (webBackend) ProfilesOf(kind, name string) []string { return profilesOf(loadCfg(), kind, name) }
+
+// profilesOf: a member needs a grant to operate each of these. A rig's services are that rig's; Pat is the active
+// station's; gpsd has no radio. A radio program counts as using every active rig whose HF modem opening it stops
+// (owner's decision 2026-12-01: every rig it affects); the other programs count as every active rig, since they can
+// key a radio too (FLRig, Xastir through Direwolf).
+func profilesOf(cfg config.Config, kind, name string) []string {
 	if kind == "service" {
 		svcKind, id, _ := strings.Cut(name, "@")
 		switch {
@@ -630,9 +633,15 @@ func (webBackend) ProfilesOf(kind, name string) []string {
 		}
 		return []string{"*"}
 	}
+	radio := false
+	if a, ok := apps.Find(name); ok {
+		radio = a.Radio
+	}
 	var out []string
 	for _, r := range cfg.ActiveRigs() {
-		out = append(out, "rig:"+r.ID)
+		if !radio || config.IsHFModem(r.Modem) {
+			out = append(out, "rig:"+r.ID)
+		}
 	}
 	return out
 }

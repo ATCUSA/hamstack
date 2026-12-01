@@ -148,7 +148,7 @@ func (s *Server) relayWS(w http.ResponseWriter, r *http.Request, port int, name,
 		case <-done:
 			return
 		case <-tick.C:
-			if !s.sessionAlive(key, typed.Swap(false)) {
+			if !s.sessionAlive(key, typed.Swap(false)) || !stillAllowed(r) {
 				return
 			}
 		}

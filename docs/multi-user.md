@@ -1,0 +1,125 @@
+# Shared stations: system install, accounts and radio locks (design, not built)
+
+**Status:** design, agreed in outline by the owner on 2026-12-01; nothing here is built. The open questions at the end
+need answers before the matching phase starts.
+
+## The problem
+
+Today hamstack is a **user install**: one Linux account installs the programs under `~/.local`, keeps its config in
+`~/.config/hamstack`, runs everything as systemd user units, and the dashboard has a single password. That fits one
+operator on one computer.
+
+It does not fit a shared station: one computer (an EOC, a club shack, a served agency's go-kit) used by several people.
+Some log in to the computer itself, some reach it over the network, and some log in to a shared account that several
+people use. Installing hamstack once per Linux account duplicates every program. It also starts a second set of
+services that fight the first over the same ports, serial ports and sound cards. A radio can only be held by one
+program, and only one person can transmit at a time.
+
+## Decisions (owner, 2026-12-01)
+
+1. **Two install modes.** *User install* stays exactly as it is. *System install* installs once for the whole computer,
+   and every person reaches it through hamstack accounts.
+2. **The system install is run by one service account.** A `hamstack` system user owns the radios, ports and programs,
+   so there is one owner of each resource and nothing to conflict.
+3. **hamstack accounts are not Linux accounts.** A person can have a hamstack account without any login on the
+   computer (someone using the station over the network). A Linux user can be linked to a hamstack account so the CLI
+   and TUI work for them without typing a password.
+4. **Access is role-based, per profile.** A person can have access to several profiles, and a profile can be shared by
+   several people.
+5. **Admin levels.** Some accounts administer the station; others only use what they are given.
+6. **One operator per radio at a time,** with read-only or limited access for others, a forced unlock for admins, and an
+   access request that hands the radio over after a settable time (default 5 minutes) when the holder does not answer.
+
+## Terms
+
+- **Profile:** what a person is allowed to use. It is a station (a callsign with its Pat mailbox and settings), a rig
+  (the radio, its rig control, modems and sound card), or both. The existing `stations` and `rigs` in the config are the
+  profiles. No new kind of object is needed.
+- **Account:** a hamstack login (name, password hash, optional linked Linux user, admin level).
+- **Group:** a named set of accounts ("club operators", "agency team"). Access is granted to groups or to single
+  accounts, and an account can be in several groups. This covers a shared Linux account used by several people.
+  Better still, each person gets their own hamstack account in the shared group, so the audit log says who did what.
+
+## Install modes
+
+| | User install (today) | System install |
+|---|---|---|
+| Programs | `~/.local/share/hamstack/apps/<app>` (see [app-folders.md](app-folders.md)) | `/opt/hamstack/apps/<app>`, or distribution packages |
+| hamstack's config | `~/.config/hamstack/config.json` | `/etc/hamstack/config.json` (owned by `hamstack`, mode 0640) |
+| State (logins, ledger, Pat mail) | `~/.local/share/hamstack` | `/var/lib/hamstack` |
+| Services | systemd user units of that user | system units with `User=hamstack` (groups for serial and audio) |
+| Who can use it | that user, plus anyone with the dashboard password | hamstack accounts, by role and profile |
+
+- `hamstack setup --system` creates the `hamstack` user, the folders and the units, after showing every command
+  (hard rule 5).
+- An existing user install can be **moved** into a system install: config, rigs, stations and Pat settings are copied,
+  the user units are turned off, and the user install's programs are offered for removal. Nothing is deleted without
+  asking.
+- The CLI is the same program in both modes. With a system install present, `hamstack` run by a linked Linux user talks
+  to the station's service over a local socket, and the service checks who is asking from the socket (`SO_PEERCRED`).
+  It never reads another user's files and never needs `sudo` for day-to-day use.
+
+## Accounts, roles and access
+
+Admin levels (per account):
+
+- **Owner:** everything, including accounts, the system install itself, Expert settings and changes that can expose
+  the station. At least one owner must always exist.
+- **Admin:** accounts below owner, profiles, settings (not Expert), and a forced unlock of any radio.
+- **Member:** only what their grants allow.
+
+Grants (per profile, to a group or an account), from least to most:
+
+| Grant | Can |
+|---|---|
+| **view** | see the profile's status, the radio's frequency and mode, logs; no changes |
+| **compose** | everything in view, plus Pat: read mail and write messages to the outbox; cannot connect (connecting transmits) |
+| **operate** | take the radio's lock: connect, transmit, tune, change frequency, start and stop modems and apps |
+| **manage** | change the profile's settings (rig, modem, sound card, Pat settings) |
+
+The "owner-only" changes that already ask for the dashboard password again (everything that can transmit or expose the
+station) become "your own password again, and a grant that allows it".
+
+## The radio lock
+
+A rig has at most one **holder**: the account that took the lock to operate it. Everyone else with access gets their
+grant level capped at **compose** for that rig while it is held: they can watch and write mail, not transmit.
+
+- **Taking it:** the first action that needs *operate* (connect, transmit, start a radio program, tune) takes the
+  lock if it is free, and the page shows "You are operating FTDX10".
+- **Releasing it:** logging out, a Release button, or the holder's session ending (idle timeout, setting) releases it.
+- **Requesting it:** someone with *operate* presses Request. The holder sees a notice with Accept / Decline (with a
+  message). Accept hands the lock over. Decline sends the message back. **No answer within the request time (setting,
+  default 5 minutes)** hands the lock over, and the old holder's session is logged out, as the owner asked. An Advanced
+  setting can instead drop them to compose so their open mail is not lost.
+- **Forced unlock:** an admin or owner can release any lock at once (for someone who walked away logged in). It asks
+  for their password again and is written to the audit log.
+- **Safety, always:** a handover never happens mid-transmission. hamstack waits for PTT to drop and for a Pat
+  connection to finish, up to a limit, and then ends it cleanly. It unkeys only if hamstack keyed (rule 6: rigctld is
+  shared, and a blind unkey cuts another program's over). Locks are kept in the service's memory and in
+  `/var/lib/hamstack`, so a restart does not leave a radio claimed by nobody or by two people.
+
+## Audit log
+
+Every login, lock taken, released, requested, handed over or forced, every transmit-capable action and every settings
+change is appended to `/var/lib/hamstack/audit.log` with the account, time and source address. Admins and owners can
+read it in the dashboard. Station logs for served agencies often need exactly this.
+
+## Phases
+
+1. **App folders** for user installs ([app-folders.md](app-folders.md)): the same layout the system install uses
+   under `/opt`, and the clean uninstall with a backup.
+2. **Accounts in the dashboard** (user install first): several named accounts instead of one password, with the
+   three admin levels. Grants and groups come with them. The single password becomes the first owner account.
+3. **Radio lock and access requests,** including the forced unlock and the audit log.
+4. **System install:** `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
+   socket for linked Linux users, and moving a user install into it.
+5. **Pat compose-only:** Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow
+   reading and composing and refuse the calls that connect. Which calls those are has to be checked against Pat's API.
+
+## Open questions for the owner
+
+1. Accounts store passwords with the dashboard's existing PBKDF2-SHA256 (standard library, no new dependency). Do you also want sign-in with the computer's own passwords (PAM) for linked Linux users, which needs cgo or a helper?
+2. Request time-out: should a holder's session be logged out (what you asked for), or only lose the lock? The design does the first, with the second as an Advanced setting.
+3. Should *view* access be available without logging in (a status screen on the EOC wall), or always behind a login?
+4. Is two-factor sign-in (TOTP) wanted for network access?

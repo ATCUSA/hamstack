@@ -29,8 +29,15 @@ Pat mailbox would hide the person's real Winlink messages. So each app's files f
 "Proven" means: ran the app with a scratch `HOME` in a test and saw it read and write only there. Nothing in the table
 claims the data-sharing half is solved; that is the work.
 
-## Proposed layout
+## Layout (owner decision 2026-12-01)
 
+What hamstack downloads or builds also goes in the app's folder, not loose in `~/.local`, so a clean uninstall
+removes one folder per app. On uninstall, hamstack offers to copy each app's settings and data to a folder the person
+picks, so they can carry on without hamstack. A system install ([multi-user.md](multi-user.md)) uses the same layout
+under `/opt/hamstack/apps`.
+
+    ~/.local/share/hamstack/apps/<app>/            the program as hamstack installed it (its own bin/, lib/, share/)
+    ~/.local/bin/<program>                          a link into the app's folder, so the program is on PATH as before
     ~/.local/share/hamstack/apps/<app>/profile/    hamstack's copy of the settings (seeded from the original once)
     ~/.local/share/hamstack/apps/<app>/launch      the exact command line / environment hamstack uses
     <original data locations>                       untouched; shared by symlink or by the app's own setting

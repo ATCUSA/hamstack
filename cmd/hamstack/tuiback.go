@@ -743,6 +743,12 @@ func (backend) Settings() []tui.Setting {
 		if cfg.NetworkAccess("web", cfg.Web.EffectiveAccess()) != config.AccessLocal {
 			hint = "recommended, since the dashboard is reachable from the network: " + hint[len("recommended: "):]
 		}
+		mins := cfg.Web.RequestMinutes
+		if mins <= 0 {
+			mins = 5
+		}
+		out = append(out, tui.Setting{Key: "request-minutes", Label: "Radio request time (minutes)", Value: strconv.Itoa(mins), Kind: tui.SettingText,
+			Hint: "how long the dashboard account operating a radio has to answer someone's request for it; with no answer the radio is handed over and that account logged out"})
 		out = append(out, tui.Setting{Key: "two-factor", Label: "Two-factor sign-in required", Value: onOff(cfg.Web.TwoFactor), Kind: tui.SettingToggle, Hint: hint})
 		out = append(out, tui.Setting{Key: "expert", Label: "Expert mode", Value: onOff(cfg.Web.Expert), Kind: tui.SettingToggle,
 			Hint: "shows the settings that need a licence or give a shell; turning it on asks for the dashboard password"})
@@ -1006,6 +1012,18 @@ func (backend) SetSetting(key, value string) (string, error) {
 				state = "on"
 			}
 			return "Modem web UI is " + state + " (restart the modem to apply)", nil
+		})
+	case "request-minutes":
+		n, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil || n < 1 || n > 120 {
+			return "", fmt.Errorf("the radio request time is a number of minutes from 1 to 120")
+		}
+		return mutateOnly(func(c *config.Config) (string, error) {
+			if c.Web == nil {
+				return "", fmt.Errorf("the dashboard is not set up")
+			}
+			c.Web.RequestMinutes = n
+			return fmt.Sprintf("A request for a radio is handed over after %d minutes without an answer", n), nil
 		})
 	case "grid":
 		return mutateOnly(func(cfg *config.Config) (string, error) {

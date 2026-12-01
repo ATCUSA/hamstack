@@ -19,12 +19,15 @@ type WebSettings struct {
 	RigTune bool `json:"rig_tune,omitempty"` // opt-in: the radio panel may key the transmitter for the radio's antenna tuner
 	// TwoFactor keeps dashboard accounts without two-factor sign-in (TOTP) out until they set it up. Off by default;
 	// Settings recommends it, more so when the dashboard is reachable from the network.
-	TwoFactor bool   `json:"two_factor,omitempty"`
-	Access    string `json:"access,omitempty"`
-	Port      int    `json:"port,omitempty"` // 0 means WebPort
-	Cert      string `json:"cert,omitempty"` // TLS certificate (PEM, may hold the chain); empty: a self-signed one hamstack makes
-	Key       string `json:"key,omitempty"`  // its private key
-	Off       bool   `json:"off,omitempty"`  // kept in the config but not run
+	TwoFactor bool `json:"two_factor,omitempty"`
+	// RequestMinutes is how long the holder of a radio has to answer someone's request for it before it is handed over
+	// (and the holder logged out); 0 means 5 (docs/multi-user.md).
+	RequestMinutes int    `json:"request_minutes,omitempty"`
+	Access         string `json:"access,omitempty"`
+	Port           int    `json:"port,omitempty"` // 0 means WebPort
+	Cert           string `json:"cert,omitempty"` // TLS certificate (PEM, may hold the chain); empty: a self-signed one hamstack makes
+	Key            string `json:"key,omitempty"`  // its private key
+	Off            bool   `json:"off,omitempty"`  // kept in the config but not run
 	// Expert shows the dashboard's Expert settings (licence- and shell-level). It hides nothing that is on: each of those
 	// settings still asks for the dashboard password again when turned on.
 	Expert bool `json:"expert,omitempty"`

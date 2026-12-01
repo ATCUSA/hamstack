@@ -64,6 +64,20 @@ owner's password keeps working (even when two-factor is required, since the owne
 file) and the other accounts are kept out until it is fixed. Settings' "dashboard password"
 change sets the owner account's password; other accounts change theirs with `hamstack dashboard user password NAME`.
 
+**One operator per radio.** On a station with more than one account, the first account to operate a rig from the
+dashboard (rig control, a radio program's screen, the rig's services or modem pages) holds it; anyone else is told
+who has it and can **Request access** from the bar under the page header. The holder sees the request on every page
+and can hand it over or decline with a reason. With no answer within the request time (Settings, "Radio request
+time", 5 minutes by default) the radio is handed over and the holder is logged out. A handover waits while the radio
+is transmitting (up to 2 minutes, then goes ahead without unkeying: hamstack unkeys only what it keyed). Logging out,
+or Release, frees the radio; an admin or owner can release anyone's after typing their own password. An open screen
+on that radio closes when it changes hands. Locks hold for the dashboard only: the terminal interface and the
+command line on the radio computer itself are not held by them.
+
+**Audit log.** Logins, logouts, account changes and every lock taken, released, requested, answered, handed over or
+forced are written to `~/.config/hamstack/audit.log` (readable by you only), with the account and address; admins
+and owners read it through `/api/audit`.
+
 **Two-factor sign-in** (the 6-digit codes of any authenticator app, TOTP): `hamstack dashboard user 2fa NAME` shows a
 key and an `otpauth://` address to add to the app, asks for a code to prove the app and this computer agree, then
 turns it on and shows 8 single-use recovery codes, once. That account's login then asks for a code after the password.

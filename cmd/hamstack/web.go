@@ -294,6 +294,7 @@ func webOn(args []string) error {
 		w.Console = cfg.Web.Console
 		w.RigTune = cfg.Web.RigTune
 		w.TwoFactor = cfg.Web.TwoFactor
+		w.RequestMinutes = cfg.Web.RequestMinutes
 		if *port == 0 {
 			w.Port = cfg.Web.Port
 		}
@@ -510,7 +511,15 @@ func webServe() error {
 	srv := web.New(webBackend{}, web.Options{
 		Addr: net.JoinHostPort(config.BindHost(cfg.NetworkAccess("web", cfg.Web.EffectiveAccess()), netinfo.LANAddrs()), strconv.Itoa(cfg.Web.ListenPort())), CertFile: cert, KeyFile: key, PasswordFile: pwf, SessionFile: filepath.Join(filepath.Dir(pwf), "web-sessions"), NoVNCDir: noVNCDir(), NoVNCPath: noVNCDir,
 		RequireTwoFactor: requireTwoFactor(cfg.Web.TwoFactor),
-		Logf:             func(f string, a ...any) { fmt.Fprintf(os.Stderr, "hamstack: "+f+"\n", a...) },
+		LockFile:         filepath.Join(filepath.Dir(pwf), "web-locks"),
+		AuditFile:        filepath.Join(filepath.Dir(pwf), "audit.log"),
+		LockRequestTime: func() time.Duration {
+			if c, err := config.Load(); err == nil && c.Web != nil && c.Web.RequestMinutes > 0 {
+				return time.Duration(c.Web.RequestMinutes) * time.Minute
+			}
+			return 0
+		},
+		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, "hamstack: "+f+"\n", a...) },
 	})
 	return srv.ListenAndServe()
 }

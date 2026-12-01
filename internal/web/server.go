@@ -11,6 +11,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -129,6 +130,9 @@ type Options struct {
 	NoVNCDir     string        // noVNC's web files; "" if noVNC is not installed
 	// RequireTwoFactor, when it says so, keeps accounts without two-factor sign-in out until they set it up.
 	RequireTwoFactor func() bool
+	LockFile         string               // where radio locks are kept across a restart; empty keeps them in memory
+	AuditFile        string               // the audit log (logins, locks, account changes); empty keeps none
+	LockRequestTime  func() time.Duration // how long a holder has to answer a request; 0 or nil is 5 minutes
 	Logf             func(format string, args ...any)
 }
 
@@ -149,6 +153,8 @@ type Server struct {
 	totpLast  map[string]int64     // account -> step of the last two-factor code accepted: a code works once
 	enrolling map[string]enrolling // account -> the two-factor key shown to it, until it confirms a code
 	enrollMu  sync.Mutex           // two-factor setup steps, one at a time
+	lockMu    sync.Mutex           // the radio locks; taken before s.mu, never inside it
+	locks     map[string]*radioLock
 }
 
 const (
@@ -190,8 +196,9 @@ func New(be Backend, o Options) *Server {
 	if o.Logf == nil {
 		o.Logf = log.Printf
 	}
-	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, who: map[string]loginOf{}, failures: map[string][]failure{}, pending: map[string]int{}, totpLast: map[string]int64{}, enrolling: map[string]enrolling{}, checking: make(chan struct{}, 2)}
+	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, who: map[string]loginOf{}, failures: map[string][]failure{}, pending: map[string]int{}, totpLast: map[string]int64{}, enrolling: map[string]enrolling{}, locks: map[string]*radioLock{}, checking: make(chan struct{}, 2)}
 	s.loadSessions()
+	s.loadLocks()
 	s.pwPrint = s.passwordPrint()
 	return s
 }
@@ -258,6 +265,9 @@ func (s *Server) routes() []route {
 		{"GET /api/manage", view, s.management},
 		{"POST /api/manage", admin, s.action(s.management)},
 		{"GET /api/accounts", view, s.accountsGet},
+		{"GET /api/locks", view, s.locksGet},
+		{"POST /api/locks/{rig}/{verb}", view, s.action(s.locksPost)}, // each action checks its own rules
+		{"GET /api/audit", admin, s.auditGet},
 		{"POST /api/accounts", view, s.action(s.accountsPost)}, // each action checks its own rules
 		{"POST /api/service/{name}/{verb}", operating(services), s.action(s.control)},
 		{"POST /api/app/{name}/close", operating(programs), s.action(s.closeApp)},
@@ -312,7 +322,19 @@ func (s *Server) guard(rl rule, next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { http.Error(w, "forbidden", http.StatusForbidden) }
 	}
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
-		if err := s.allowed(rl, r, requestAccount(r)); err != nil {
+		a := requestAccount(r)
+		err := s.allowed(rl, r, a)
+		if err == nil && rl.operate != nil {
+			err = s.takeLocks(a, rl.operate(r)) // the first action that operates a rig takes it
+		}
+		if err != nil {
+			var locked *LockedError
+			if errors.As(err, &locked) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "radio-locked", "error": err.Error(), "rig": locked.Rig, "holder": locked.Holder})
+				return
+			}
 			replyErr(w, http.StatusForbidden, err)
 			return
 		}
@@ -342,8 +364,20 @@ func (s *Server) allowed(rl rule, r *http.Request, a Account) error {
 			return fmt.Errorf("the %s account cannot open this: the console and the whole desktop are for owner accounts", a.Name)
 		}
 	}
-	if rl.operate != nil && !s.mayOperateNow(a, rl.operate(r)) {
-		return fmt.Errorf("the %s account may only watch here: operating it needs a grant (an admin, on the station computer: hamstack dashboard access grant NAME PROFILE operate)", a.Name)
+	if rl.operate != nil {
+		profiles := rl.operate(r)
+		if !s.mayOperateNow(a, profiles) {
+			return fmt.Errorf("the %s account may only watch here: operating it needs a grant (an admin, on the station computer: hamstack dashboard access grant NAME PROFILE operate)", a.Name)
+		}
+		for _, id := range rigsOf(profiles) {
+			s.lockMu.Lock()
+			s.sweepLocksLocked()
+			l := s.locks[id]
+			s.lockMu.Unlock()
+			if l != nil && l.Holder != a.Name {
+				return &LockedError{Rig: id, Holder: l.Holder} // an open screen closes when the rig is someone else's
+			}
+		}
 	}
 	return nil
 }
@@ -776,6 +810,7 @@ done:
 		s.mu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 		s.opt.Logf("dashboard: %s logged in from %s", acct.Name, ip)
+		s.audit(acct.Name, ip, "login", "")
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
@@ -789,6 +824,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c, err := r.Cookie(cookieName); err == nil {
+		s.audit(s.accountOf(r).Name, clientIP(r), "logout", "")
 		s.mu.Lock()
 		delete(s.sessions, hashToken(c.Value))
 		delete(s.who, hashToken(c.Value))

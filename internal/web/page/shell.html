@@ -30,6 +30,7 @@
   <nav class="topnav" aria-label="Pages">{{range .Nav}}<a href="{{.Href}}"{{if .Current}} class="on" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="notices" class="system-notices"></div>
+  <div id="radio-locks" class="system-notices" aria-live="polite"></div>
 {{end}}
 {{define "bottom"}}
 </main>

@@ -109,7 +109,7 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			}
 			return false
 		}
-		if a := s.accountOf(r); s.allowed(pageRule, r, a) != nil {
+		if a := s.accountOf(r); s.allowed(pageRule, r, a) != nil || s.takeLocks(a, profiles) != nil {
 			http.Error(w, p.Title+"'s page can make the radio transmit: the "+a.Name+" account needs a grant to operate it (an admin, on the station computer: hamstack dashboard access grant "+a.Name+" PROFILE operate)", http.StatusForbidden)
 			return
 		}

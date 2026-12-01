@@ -196,6 +196,49 @@ async function refreshEvery(ms, draw) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) go(); });
 }
 
+// Radio locks (one operator per radio): who has which radio, requests for it, and answering them. On every page, so
+// a request for your radio is seen wherever you are.
+async function lockPost(rig, verb, body) {
+  const r = await fetch("/api/locks/" + encodeURIComponent(rig) + "/" + verb, {method: "POST", headers: {"X-Hamstack": "1", "Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = "/login"; throw new Error("logged out"); }
+  if ((r.status === 428 && j.code === "dashboard-password-needed") || (r.status === 403 && j.code === "dashboard-password-rejected"))
+    return lockPost(rig, verb, {...(body || {}), current: await askForDashboardPassword(r.status === 403 ? j.error : "")});
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j.result;
+}
+async function drawLocks() {
+  const box = $("radio-locks"); if (!box) return;
+  let st; try { const r = await fetch("/api/locks", {cache: "no-store"}); if (!r.ok) return; st = await r.json(); } catch (e) { return; }
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // someone is typing a reply
+  box.replaceChildren();
+  if (!st.shared) return; // one account: nobody to share the radio with
+  const act = (rig, verb, body) => async () => { try { const m = await lockPost(rig, verb, body); if (m) toast(m); } catch (e) { if (e.message) toast(e.message, true); } drawLocks(); };
+  const left = d => { const s = Math.max(0, Math.round((new Date(d) - Date.now()) / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  for (const l of st.locks || []) {
+    const row = el("div", {className: "card", style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin:6px 0"});
+    if (l.mine && l.request && !l.request.accepted) {
+      const why = el("input", {placeholder: "Reason (optional)", style: "flex:1;min-width:10em"});
+      row.className += " warn";
+      row.append(el("b", {textContent: l.request.by + " asks for " + l.rig}), el("span", {textContent: "handed over in " + left(l.request.deadline) + " if you do not answer, and you are logged out"}),
+        el("button", {className: "primary", textContent: "Hand it over", onclick: act(l.rig, "answer", {accept: true})}), why,
+        el("button", {textContent: "Decline", onclick: () => act(l.rig, "answer", {accept: false, message: why.value})()}));
+    } else if (l.mine) {
+      row.append(el("span", {textContent: "You are operating " + l.rig + (l.request && l.request.accepted ? " (handing it to " + l.request.by + " when it stops transmitting)" : "")}),
+        el("button", {textContent: "Release", onclick: act(l.rig, "release")}));
+    } else {
+      row.append(el("span", {textContent: l.rig + " is being operated by " + l.holder}));
+      if (l.request && l.request.by === st.me) row.append(el("span", {className: "muted", textContent: "you asked: handed to you in " + left(l.request.deadline) + " if there is no answer"}));
+      else if (!l.request) row.append(el("button", {textContent: "Request access", onclick: act(l.rig, "request")}));
+      if (st.admin) row.append(el("button", {className: "danger", textContent: "Release (admin)", onclick: async () => { if (await askConfirm("Release " + l.rig + " from " + l.holder + "? Use this when they have left it logged in.", "Release", true)) act(l.rig, "force")(); }}));
+      for (const d of l.declined || []) row.append(el("span", {className: "muted", textContent: l.holder + " declined" + (d ? ": " + d : "")}));
+    }
+    box.append(row);
+  }
+}
+drawLocks();
+setInterval(() => { if (!document.hidden) drawLocks(); }, 5000);
+
 // Sections fold away, and stay as they were left (a preference of this browser, nothing more).
 for (const d of document.querySelectorAll("details.sec")) {
   const key = "hamstack-section-" + d.dataset.key;

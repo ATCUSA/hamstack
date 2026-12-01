@@ -99,6 +99,7 @@ func (s *Server) accountsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.opt.Logf("dashboard: %s: accounts %s %s", me.Name, req.Action, req.Name)
+	s.audit(me.Name, clientIP(r), "accounts."+req.Action, req.Name)
 	_ = json.NewEncoder(w).Encode(map[string]any{"result": result})
 }
 

@@ -71,6 +71,7 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 		}
 	}
 	var work, dir string
+	app := e.AppDir(pkg.Name) // built into its own folder, then linked into ~/.local (finishBuild)
 	steps = append(steps,
 		Step{Desc: fmt.Sprintf("Download %s %s source", pkg.Name, latest), Cleanup: func() { removeWork(work) }, Do: func() (err error) {
 			work, dir, err = fetchSource(pkg.Name, url, "")
@@ -90,12 +91,12 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 		}
 		steps = append(steps,
 			Step{Desc: "Configure " + pkg.Name, Do: func() error {
-				return runIn(dir, append([]string{"./configure", "--prefix=" + e.prefix()}, src.Args...)...)
+				return runIn(dir, append([]string{"./configure", "--prefix=" + app}, src.Args...)...)
 			}},
 			Step{Desc: "Compile " + pkg.Name + " (this is the slow part)", Do: func() error {
 				return runIn(dir, "make", fmt.Sprintf("-j%d", e.Jobs), "V=0") // V=0: one line per file, not the whole compiler command
 			}},
-			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, e.prefix()), Track: TrackTree(e, pkg.Name, pkg.Binary), Do: func() error {
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Track: TrackApp(e, pkg.Name), Do: func() error {
 				if err := runIn(dir, "make", "install"); err != nil {
 					return err
 				}
@@ -107,8 +108,8 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 			Step{Desc: "Compile " + pkg.Name, Do: func() error {
 				return runIn(dir, append([]string{"make", fmt.Sprintf("-j%d", e.Jobs)}, src.Args...)...)
 			}},
-			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, filepath.Join(e.prefix(), "bin")), Track: TrackTree(e, pkg.Name, pkg.Binary), Do: func() error {
-				if err := installProgram(filepath.Join(dir, pkg.Binary), filepath.Join(e.prefix(), "bin", pkg.Binary)); err != nil {
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Track: TrackApp(e, pkg.Name), Do: func() error {
+				if err := installProgram(filepath.Join(dir, pkg.Binary), filepath.Join(app, "bin", pkg.Binary)); err != nil {
 					return err
 				}
 				return finishBuild(e, pkg, latest)
@@ -117,13 +118,13 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 		build := func() string { return filepath.Join(work, "build") }
 		steps = append(steps,
 			Step{Desc: "Configure " + pkg.Name, Do: func() error {
-				args := append([]string{"-S", filepath.Join(dir, src.CMakeDir), "-B", build(), "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + e.prefix()}, src.Args...)
+				args := append([]string{"-S", filepath.Join(dir, src.CMakeDir), "-B", build(), "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + app}, src.Args...)
 				return runIn("", append([]string{"cmake"}, args...)...)
 			}},
 			Step{Desc: "Compile " + pkg.Name + " (this is the slow part)", Do: func() error {
 				return runIn("", "cmake", "--build", build(), "-j", fmt.Sprint(e.Jobs))
 			}},
-			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, e.prefix()), Track: TrackTree(e, pkg.Name, pkg.Binary), Do: func() error {
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Track: TrackApp(e, pkg.Name), Do: func() error {
 				// Some projects install files to fixed paths such as /usr/share/applications whatever the prefix. Install
 				// into a staging folder instead, then move everything under the prefix: nothing is written outside it.
 				stage := filepath.Join(work, "stage")
@@ -137,11 +138,11 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 				if err := cmd.Run(); err != nil {
 					return err
 				}
-				n, err := InstallStaged(stage, e.prefix())
+				n, err := InstallStaged(stage, app)
 				if err != nil {
 					return err
 				}
-				fmt.Printf("installed %d files under %s\n", n, e.prefix())
+				fmt.Printf("installed %d files under %s\n", n, app)
 				return finishBuild(e, pkg, latest)
 			}})
 	default:
@@ -160,13 +161,13 @@ func finishBuild(e Env, pkg catalog.Package, version string) error {
 	if pkg.Source != nil && pkg.Source.Binary != "" {
 		name = pkg.Source.Binary
 	}
-	bin := filepath.Join(e.prefix(), "bin", name)
+	bin := filepath.Join(e.AppDir(pkg.Name), "bin", name)
 	if _, err := os.Stat(bin); err != nil {
 		return fmt.Errorf("the build finished but %s is not at %s", name, bin)
 	}
 	if pkg.Source != nil {
 		for link, target := range pkg.Source.Links { // the name the program is known by, so it can be found
-			l := filepath.Join(e.prefix(), "bin", link)
+			l := filepath.Join(e.AppDir(pkg.Name), "bin", link)
 			_ = os.Remove(l)
 			if err := os.Symlink(target, l); err != nil {
 				return err
@@ -176,7 +177,7 @@ func finishBuild(e Env, pkg catalog.Package, version string) error {
 	}
 	if pkg.Source != nil {
 		for _, name := range pkg.Source.ExecStack {
-			p := filepath.Join(e.prefix(), "bin", name)
+			p := filepath.Join(e.AppDir(pkg.Name), "bin", name)
 			if _, err := os.Stat(p); err != nil {
 				continue
 			}
@@ -189,7 +190,10 @@ func finishBuild(e Env, pkg catalog.Package, version string) error {
 			}
 		}
 	}
-	fmt.Printf("installed: %s\n", bin)
+	if err := finishApp(e, pkg.Name); err != nil {
+		return err
+	}
+	fmt.Printf("installed: %s (linked into %s)\n", bin, filepath.Join(e.prefix(), "bin"))
 	return versions.RecordAt(e.Home, pkg.Name, version)
 }
 
@@ -206,7 +210,7 @@ func SourceNotice(e Env, pkg catalog.Package, version, url string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Building %s %s from source\n", pkg.Name, version)
 	fmt.Fprintf(&b, "  - It installs compilers and development libraries with your package manager (%s).\n", deps)
-	fmt.Fprintf(&b, "  - It downloads the source from %s over HTTPS, builds it in a temporary folder and installs to %s.\n", hostOf(url), e.prefix())
+	fmt.Fprintf(&b, "  - It downloads the source from %s over HTTPS, builds it in a temporary folder and installs to %s, linked into ~/.local.\n", hostOf(url), e.AppDir(pkg.Name))
 	if pkg.Source.Notes != "" {
 		fmt.Fprintf(&b, "  - %s\n", pkg.Source.Notes)
 	}

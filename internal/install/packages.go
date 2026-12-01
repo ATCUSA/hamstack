@@ -304,10 +304,10 @@ func MercurySourceNotice(e Env, version string) string {
 	return fmt.Sprintf(`Building Mercury %s from source
   - It installs compilers and development libraries with your package manager (%s).
   - It downloads the tagged source from GitHub over HTTPS (there is no published checksum), builds it in a
-    temporary folder and installs to %s.
+    temporary folder and installs to %s (linked into ~/.local/bin).
   - Expect a few minutes, and much longer on a small board such as a Raspberry Pi.
   - Those development packages stay installed afterwards ('hamstack uninstall --remove-apps' removes the ones it added).
-`, version, deps, e.prefix())
+`, version, deps, e.AppDir(Mercury))
 }
 
 // MercuryPlan installs build dependencies, then builds the latest tagged Mercury into ~/.local.
@@ -328,10 +328,13 @@ func MercuryPlan(ctx context.Context, e Env, latest string) ([]Step, error) {
 			work, src, err = fetchSource("mercury", url, "")
 			return err
 		}},
-		Step{Desc: fmt.Sprintf("Build and install Mercury to %s", e.prefix()), Track: TrackTree(e, Mercury), Do: func() error {
-			args := []string{"-C", src, fmt.Sprintf("-j%d", e.Jobs), "install", "prefix=" + e.prefix(), "GIT_HASH=" + tag}
+		Step{Desc: fmt.Sprintf("Build and install Mercury to %s", e.AppDir(Mercury)), Track: TrackApp(e, Mercury), Do: func() error {
+			args := []string{"-C", src, fmt.Sprintf("-j%d", e.Jobs), "install", "prefix=" + e.AppDir(Mercury), "GIT_HASH=" + tag}
 			fmt.Println("$ make " + strings.Join(args, " "))
-			return runStreaming("make", args...)
+			if err := runStreaming("make", args...); err != nil {
+				return err
+			}
+			return finishApp(e, Mercury)
 		}},
 	)
 	return steps, nil
@@ -365,11 +368,11 @@ func HamlibSourceNotice(e Env, version string) string {
 	return fmt.Sprintf(`Building hamlib %s from source
   - It installs compilers and development libraries with your package manager (%s).
   - It downloads the release tarball, checks its checksum, builds it in a temporary folder and
-    installs to %s. Your distribution's hamlib is left alone; hamstack will use the newer one.
+    installs to %s (linked into ~/.local/bin). Your distribution's hamlib is left alone; hamstack will use the newer one.
   - The build took about a minute and a half on a 20-core PC (including the tools); expect much
     longer on slower hardware such as a Raspberry Pi.
   - Those development packages stay installed afterwards ('hamstack uninstall --remove-apps' removes the ones it added).
-`, version, deps, e.prefix())
+`, version, deps, e.AppDir(Hamlib))
 }
 
 // HamlibSourcePlan builds the latest hamlib release from source into ~/.local. ctx is only used
@@ -407,7 +410,7 @@ func HamlibSourcePlan(ctx context.Context, e Env) ([]Step, string, error) {
 			return err
 		}},
 		Step{Desc: "Configure hamlib (no language bindings)", Do: func() error {
-			cmd := exec.Command("sh", "./configure", "--prefix="+e.prefix(), "--disable-static",
+			cmd := exec.Command("sh", "./configure", "--prefix="+e.AppDir(Hamlib), "--disable-static",
 				"--without-cxx-binding", "--without-perl-binding", "--without-python-binding", "--without-tcl-binding", "--without-lua-binding")
 			cmd.Dir = src
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
@@ -421,8 +424,11 @@ func HamlibSourcePlan(ctx context.Context, e Env) ([]Step, string, error) {
 			fmt.Printf("compile took %s\n", time.Since(start).Round(time.Second))
 			return nil
 		}},
-		Step{Desc: fmt.Sprintf("Install hamlib to %s", e.prefix()), Track: TrackTree(e, Hamlib, "rig"), Do: func() error {
+		Step{Desc: fmt.Sprintf("Install hamlib to %s", e.AppDir(Hamlib)), Track: TrackApp(e, Hamlib), Do: func() error {
 			if err := runStreaming("make", "-C", src, "install"); err != nil {
+				return err
+			}
+			if err := finishApp(e, Hamlib); err != nil {
 				return err
 			}
 			rigctld := filepath.Join(e.prefix(), "bin", "rigctld")
@@ -456,7 +462,7 @@ func DirewolfSourceNotice(e Env, version string) string {
   - The source download has no published checksum; it comes from GitHub over HTTPS.
   - Expect a few minutes, and much longer on a small board such as a Raspberry Pi.
   - Those development packages stay installed afterwards ('hamstack uninstall --remove-apps' removes the ones it added).
-`, version, deps, e.prefix())
+`, version, deps, e.AppDir(Direwolf))
 }
 
 // DirewolfPlan installs Direwolf. Debian and Fedora have a package, which is used unless fromSource is

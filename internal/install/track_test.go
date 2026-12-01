@@ -49,33 +49,6 @@ func write(t *testing.T, p string) {
 	}
 }
 
-func TestTrackTreeRecordsOnlyWhatTheStepAdded(t *testing.T) {
-	home := t.TempDir()
-	e := Env{Home: home}
-	prefix := e.prefix()
-	write(t, filepath.Join(prefix, "bin", "mine"))                    // the user's own
-	write(t, filepath.Join(prefix, "share", "Steam", "huge"))         // not looked into
-	write(t, filepath.Join(prefix, "share", "hamstack", "installed")) // hamstack's own folder
-	done := TrackTree(e, "fldigi")()
-	write(t, filepath.Join(prefix, "bin", "fldigi"))
-	write(t, filepath.Join(prefix, "share", "fldigi", "help.html"))
-	write(t, filepath.Join(prefix, "share", "applications", "fldigi.desktop"))
-	write(t, filepath.Join(prefix, "share", "Steam", "new-game"))
-	write(t, filepath.Join(prefix, "share", "hamstack", "changes.json"))
-	c := done()
-	if len(c) != 1 || c[0].Kind != ledger.Files || c[0].For != "fldigi" || c[0].Role != ledger.App {
-		t.Fatalf("%+v", c)
-	}
-	var rel []string
-	for _, p := range c[0].Names {
-		r, _ := filepath.Rel(prefix, p)
-		rel = append(rel, r)
-	}
-	if want := []string{"bin/fldigi", "share/applications/fldigi.desktop", "share/fldigi/help.html"}; !slices.Equal(rel, want) {
-		t.Errorf("got %v, want %v", rel, want)
-	}
-}
-
 func TestRemoveFilesStaysInsideThePrefix(t *testing.T) {
 	home := t.TempDir()
 	prefix := filepath.Join(home, ".local")

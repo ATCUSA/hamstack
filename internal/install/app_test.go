@@ -89,12 +89,18 @@ func TestFinishBuildChecksTheRealBinaryAndLinksTheKnownName(t *testing.T) {
 	if err := finishBuild(e, pkg, "3.2.1"); err == nil || !strings.Contains(err.Error(), "ws is not at") {
 		t.Errorf("it must look for the program the build installs, not the known name: %v", err)
 	}
-	put(t, bin, "ws", "x", 0o755)
+	app := filepath.Join(e.AppDir(pkg.Name), "bin")
+	put(t, app, "ws", "x", 0o755)
 	if err := finishBuild(e, pkg, "3.2.1"); err != nil {
 		t.Fatal(err)
 	}
-	if l, err := os.Readlink(filepath.Join(bin, "wsjtx")); err != nil || l != "ws" {
-		t.Errorf("link: %q %v", l, err)
+	if l, err := os.Readlink(filepath.Join(app, "wsjtx")); err != nil || l != "ws" {
+		t.Errorf("link in the app folder: %q %v", l, err)
+	}
+	for _, n := range []string{"ws", "wsjtx"} { // both on PATH, through the app folder
+		if l, err := os.Readlink(filepath.Join(bin, n)); err != nil || l != filepath.Join(app, n) {
+			t.Errorf("%s on PATH: %q %v", n, l, err)
+		}
 	}
 	if err := finishBuild(e, pkg, "3.2.2"); err != nil { // running again replaces the link
 		t.Errorf("second run: %v", err)

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ATCUSA/hamstack/internal/ax25"
 	"github.com/ATCUSA/hamstack/internal/config"
@@ -20,13 +21,15 @@ import (
 	"github.com/ATCUSA/hamstack/internal/units"
 )
 
-const uninstallUsage = `usage: hamstack uninstall [--keep-apps | --remove-apps] [--dry-run] [--yes]
+const uninstallUsage = `usage: hamstack uninstall [--keep-apps | --remove-apps] [--backup DIR] [--dry-run] [--yes]
 
 Removes hamstack and undoes the changes it made to this computer: its services, settings, the packages it
 added for itself, the root-owned files it wrote. It asks whether to keep the ham radio programs it installed.
 
   --keep-apps     keep the ham radio programs, and what they need to run (the default)
   --remove-apps   also remove the ham radio programs hamstack installed
+  --backup DIR    first copy the programs' settings and data (and hamstack's config) to DIR, a new or empty
+                  folder, to carry on without hamstack or on another computer
   --dry-run       show what would be done, change nothing
 
 Either way the programs' own data (Pat's mailbox and settings, logbooks, contacts) is never deleted.
@@ -446,6 +449,7 @@ func cmdUninstall(args []string) error {
 	remove := fs.Bool("remove-apps", false, "also remove the ham radio programs hamstack installed")
 	dry := fs.Bool("dry-run", false, "show the plan, change nothing")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
+	backup := fs.String("backup", "", "copy settings and data to this new or empty folder first")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -463,9 +467,30 @@ func cmdUninstall(args []string) error {
 		fmt.Println("Either way their own data (mailboxes, logbooks, contacts, settings) is not deleted.")
 		keepApps = a.confirm("Keep the ham radio programs installed?", true)
 	}
+	if *backup == "" && !*yes && isTerminal() && stdinIsTerminal() &&
+		a.confirm("Back up the programs' settings and data to a folder first (to use them without hamstack)?", false) {
+		def := filepath.Join(f.home, "hamstack-backup-"+time.Now().Format("2006-01-02"))
+		if dir, ok := a.line("Backup folder [" + def + "]: "); ok && dir != "" {
+			*backup = dir
+		} else {
+			*backup = def
+		}
+	}
 	steps, notes, err := uninstallPlan(f, keepApps)
 	if err != nil {
 		return err
+	}
+	if *backup != "" {
+		dir, err := filepath.Abs(*backup)
+		if err != nil {
+			return err
+		}
+		b, err := backupSteps(f.home, dir)
+		if err != nil {
+			return err
+		}
+		steps = append(b, steps...)
+		notes = append(notes, "Settings and data are copied to "+dir+" first.")
 	}
 	what := "Uninstalling hamstack and keeping the ham radio programs."
 	if !keepApps {

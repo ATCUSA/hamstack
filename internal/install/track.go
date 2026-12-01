@@ -2,7 +2,6 @@ package install
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,80 +98,6 @@ func parsePackages(fam distro.Family, out string) map[string]bool {
 		}
 	}
 	return set
-}
-
-// shareDirs are the folders under ~/.local/share that programs commonly install into. Other folders there are
-// looked into only when they are new or named after the program, because that tree also holds whatever else
-// the user keeps (games, containers) and can be enormous.
-var shareDirs = []string{"applications", "icons", "man", "doc", "info", "pixmaps", "metainfo", "appdata", "locale", "aclocal", "pkgconfig", "mime", "sounds"}
-
-type fileMark struct {
-	size  int64
-	mtime int64
-}
-
-// snapshot notes the files under the install prefix. descend says which folders of share to go into.
-func snapshot(prefix string, descend func(shareSub string) bool) map[string]fileMark {
-	out := map[string]fileMark{}
-	for _, top := range []string{"bin", "lib", "lib64", "libexec", "include", "etc", "share"} {
-		root := filepath.Join(prefix, top)
-		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				if d != nil && d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if d.IsDir() {
-				if top == "share" && filepath.Dir(p) == root && !descend(d.Name()) {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if info, err := d.Info(); err == nil {
-				out[p] = fileMark{info.Size(), info.ModTime().UnixNano()}
-			}
-			return nil
-		})
-	}
-	return out
-}
-
-// TrackTree records the files an install step puts under the user's ~/.local for a program: everything there
-// that is new or changed once the step is done.
-func TrackTree(e Env, name string, alsoNamed ...string) func() func() []ledger.Change {
-	return func() func() []ledger.Change {
-		prefix := e.prefix()
-		share := filepath.Join(prefix, "share")
-		had := map[string]bool{}
-		if entries, err := os.ReadDir(share); err == nil {
-			for _, d := range entries {
-				had[d.Name()] = true
-			}
-		}
-		names := append([]string{name}, alsoNamed...)
-		named := func(sub string) bool {
-			l := strings.ToLower(sub)
-			return slices.ContainsFunc(names, func(n string) bool { return n != "" && strings.Contains(l, strings.ToLower(n)) })
-		}
-		// hamstack's own folder there holds this ledger, not the program.
-		before := snapshot(prefix, func(sub string) bool {
-			return sub != "hamstack" && (slices.Contains(shareDirs, sub) || named(sub))
-		})
-		return func() []ledger.Change {
-			after := snapshot(prefix, func(sub string) bool {
-				return sub != "hamstack" && (slices.Contains(shareDirs, sub) || named(sub) || !had[sub])
-			})
-			var paths []string
-			for p, m := range after {
-				if old, ok := before[p]; !ok || old != m {
-					paths = append(paths, p)
-				}
-			}
-			sort.Strings(paths)
-			return []ledger.Change{{Kind: ledger.Files, Role: ledger.App, For: name, Names: paths}}
-		}
-	}
 }
 
 // TrackPaths records fixed paths (a single program, or a folder that is the program's alone).

@@ -25,8 +25,9 @@ Individual commands (all documented in `hamstack help`):
     hamstack units install | status | start | stop | logs ...
 
 Requires a systemd user session. Install methods: hamlib from the distro package manager
-(sudo), Pat from its upstream release tarball (sha256-verified, to `~/.local/bin`), Mercury
-built from its tagged source (to `~/.local`). Tested in clean Arch, Debian 13 and Fedora 45
+(sudo), Pat from its upstream release tarball (sha256-verified), Mercury built from its tagged source. What
+hamstack downloads or builds goes in its own folder, `~/.local/share/hamstack/apps/<app>`, linked into `~/.local/bin`
+(and its menu entries and icons into `~/.local/share`), so removing an app removes one folder. Tested in clean Arch, Debian 13 and Fedora 45
 containers.
 
 ## The interface
@@ -132,7 +133,7 @@ against 3.2.1 upstream), so every program can also be built from its upstream so
 (`--from-source`; the guided setup offers it when the package is old). Arch has none of the fl suite, WSJT-X, JS8Call or Xastir in its repositories
 (they are in the AUR), so on Arch those are always built from source: hamstack never runs AUR helpers or builds AUR packages.
 Data2G (an HF data modem that speaks the VARA interface, so Pat can use it as VARA HF; both ends need Data2G) is a download, not a build:
-hamstack fetches the project's release, checks its sha256, unpacks it to `~/.local/share/data2g` (it brings its own Qt and Hamlib, and needs glibc
+hamstack fetches the project's release, checks its sha256, unpacks it to its app folder `~/.local/share/hamstack/apps/data2g` (it brings its own Qt and Hamlib, and needs glibc
 2.39 or newer: Debian 13, Fedora 40, Ubuntu 24.04) and links the launcher as `~/.local/bin/data2g` (`data2g` opens the GUI, `data2g host` and
 `data2g web` run the headless and browser front ends). It is also a rig modem: see "Data2G as a rig's modem" below.
 Tested: installed from the real release on x86_64 and aarch64 and run (`data2g host --help`); not run on the air.
@@ -574,6 +575,12 @@ It asks one question: keep the ham radio programs hamstack installed, or remove 
   the serial and audio groups if hamstack added it.
 - **Never removed:** the programs' own data, such as Pat's mailbox and settings, logbooks and contacts. Each
   station's Pat settings are moved from hamstack's folder to `~/.config/pat/hamstack-ID.json` first.
+- **Backup (optional):** uninstall offers to copy the programs' settings and data, and hamstack's config, to a folder
+  you pick first (`--backup DIR`, a new or empty folder), to use them on a computer without hamstack. It is a plain
+  `cp -a` shown before it runs (hamstack never opens Pat's config, which holds your Winlink password, so keep the
+  backup private). What it copies: `~/.config/hamstack`, Pat (`~/.config/pat`, `~/.local/share/pat`), WSJT-X and
+  JS8Call (their `.ini` in `~/.config` and folder in `~/.local/share`), `~/.fldigi`, `~/.flrig`, `~/.nbems` and
+  `~/.xastir`, where they exist.
 
 hamstack knows what to undo because it writes each change down as it makes it, in
 `~/.local/share/hamstack/changes.json`: only real changes, so a package that was already installed or a group

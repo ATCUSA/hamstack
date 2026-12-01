@@ -117,8 +117,8 @@ read it in the dashboard. Station logs for served agencies often need exactly th
    three admin levels. The single password becomes the first owner account. Built 2026-12-01 (2a): accounts and
    levels, logins that end per account, two-factor sign-in and its "required" setting, managed from the CLI
    (`hamstack dashboard user`; see [remote-access.md](remote-access.md)). Built too (2b, first part): the Accounts tab
-   in Settings for managing accounts and setting up two-factor from the dashboard (key and `otpauth://` link; no QR
-   code yet). Next: groups and per-profile grants.
+   in Settings for managing accounts and setting up two-factor from the dashboard (a QR code, the key and an
+   `otpauth://` link). Next: groups and per-profile grants.
 3. **Radio lock and access requests,** including the forced unlock and the audit log.
 4. **System install:** `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
    socket for linked Linux users, and moving a user install into it.
@@ -136,6 +136,6 @@ read it in the dashboard. Station logs for served agencies often need exactly th
    shows no mail, settings or logs.
 4. **Two-factor sign-in (TOTP, any authenticator app)** is a setting, off by default. Settings shows it as
    recommended, more so when the dashboard is reachable beyond this computer. TOTP is RFC 6238 (HMAC-SHA1, 30 s
-   steps) on the standard library. Each account enrolls with its key or `otpauth://` address (a QR code when
-   enrolling moves into the dashboard) and gets single-use recovery codes, and an
+   steps) on the standard library. Each account enrolls with a QR code in the dashboard, or its key or
+   `otpauth://` address and gets single-use recovery codes, and an
    owner can reset another account's second factor.

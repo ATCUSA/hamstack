@@ -127,7 +127,8 @@ document.addEventListener("DOMContentLoaded", () => {
    let cur=accountsPost.last;accountsPost.last=undefined;
    const code=input("6-digit code");code.inputMode="numeric";code.autocomplete="one-time-code";
    tfa.replaceChildren(el("div",{className:"inline-form"},
-    el("p",{textContent:"1. In your authenticator app, add an account with this key (time-based, 6 digits, 30 seconds):"}),
+    el("p",{textContent:"1. In your authenticator app, scan this code, or add an account with the key below it (time-based, 6 digits, 30 seconds):"}),
+    res.qr?el("img",{src:res.qr,alt:"QR code for your authenticator app",width:240,height:240,style:"background:#fff;padding:8px;border-radius:8px;image-rendering:pixelated"}):null,
     el("p",{},el("code",{textContent:res.secret,style:"font-size:1.1rem;user-select:all;overflow-wrap:anywhere"})),
     el("p",{},"On the phone itself you can instead open ",el("a",{href:res.uri,textContent:"this link"}),", which most authenticator apps take."),
     el("p",{textContent:"2. Type the code the app shows now:"}),

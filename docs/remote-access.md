@@ -39,7 +39,7 @@ each with its own password, kept hashed in `accounts.json` beside the password f
 
 Changing an account's password, or removing it, ends that account's logins within seconds; other accounts stay
 logged in. Settings, **Accounts** in the dashboard: everyone changes their own password and sets up two-factor
-sign-in there; admins and owners also add and remove accounts, change levels and set passwords (an admin cannot
+sign-in there (scan the QR code with the app); admins and owners also add and remove accounts, change levels and set passwords (an admin cannot
 touch an owner account or make a new owner; an owner can also reset another account's two-factor). Every change
 asks for your own password again. From the station computer, `hamstack dashboard user list|level|password|remove`
 does the same. If `accounts.json` gets damaged, the

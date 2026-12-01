@@ -86,7 +86,7 @@ func TestSettingUpTwoFactorFromTheDashboard(t *testing.T) {
 	code, out := accountsCall(t, ts, member, `{"action":"2fa-begin","current":"k0club-pass"}`)
 	res, _ := out["result"].(map[string]any)
 	secret, _ := res["secret"].(string)
-	if code != http.StatusOK || secret == "" || !strings.HasPrefix(res["uri"].(string), "otpauth://totp/") {
+	if code != http.StatusOK || secret == "" || !strings.HasPrefix(res["uri"].(string), "otpauth://totp/") || !strings.HasPrefix(res["qr"].(string), "data:image/png;base64,") {
 		t.Fatalf("begin: %d %v", code, out)
 	}
 	if all, _ := LoadAccounts(pwf); all[1].TOTP != "" {

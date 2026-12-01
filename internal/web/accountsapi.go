@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"rsc.io/qr"
 )
 
 // The Accounts tab: everyone manages their own password and two-factor sign-in; admins and owners manage other
@@ -159,7 +162,13 @@ func (s *Server) accountAction(me Account, req accountRequest) (any, error) {
 		s.enrolling[me.Name] = enrolling{secret: secret, until: time.Now().Add(10 * time.Minute)}
 		s.mu.Unlock()
 		host, _ := os.Hostname()
-		return map[string]string{"secret": secret, "uri": TOTPURI(secret, me.Name, "hamstack "+host)}, nil
+		uri := TOTPURI(secret, me.Name, "hamstack "+host)
+		out := map[string]string{"secret": secret, "uri": uri}
+		if c, err := qr.Encode(uri, qr.M); err == nil { // drawn here: the page loads no outside code
+			c.Scale = 6
+			out["qr"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(c.PNG())
+		}
+		return out, nil
 	case "2fa-confirm":
 		s.mu.Lock()
 		e, ok := s.enrolling[me.Name]

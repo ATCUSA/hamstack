@@ -7,7 +7,7 @@ read [CONTRIBUTING.md](CONTRIBUTING.md) first; this file is the same rules in th
 
 hamstack sets up and manages amateur-radio software on Linux from one tool: it installs programs (Pat, Mercury, Direwolf,
 hamlib, gpsd, the fl suite, WSJT-X, JS8Call, Xastir, ardopcf...), writes their configuration, and runs them as **systemd
-user units**. It has a CLI and a Bubble Tea TUI. It is written in Go (standard library plus a few TUI modules), builds
+user units**. It has a CLI and a Bubble Tea TUI. It is written in Go (standard library plus a few TUI modules, x/net for WebSockets and rsc.io/qr for two-factor QR codes), builds
 as one static binary, and targets Debian/Ubuntu, Fedora and Arch. Read `README.md`, then `docs/architecture.md`.
 
 ## Commands

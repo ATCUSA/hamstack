@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -42,8 +43,11 @@ func HostEnv() Env {
 	home, _ := os.UserHomeDir()
 	_, err := exec.LookPath("sudo")
 	e := Env{Distro: distro.Detect(), Home: home, Root: os.Geteuid() == 0, Sudo: err == nil, Arch: runtime.GOARCH, Jobs: runtime.NumCPU()}
-	if e.Distro.Family == distro.Debian {
+	switch e.Distro.Family {
+	case distro.Debian:
 		e.PkgMissing = aptMissing
+	case distro.Arch:
+		e.PkgMissing = pacmanMissing
 	}
 	return e
 }
@@ -66,6 +70,25 @@ func aptMissing(name string) bool {
 // aptPolicyCmd runs apt-cache policy in the C locale: apt translates "Candidate:" (German: "Installationskandidat:").
 func aptPolicyCmd(ctx context.Context, name string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "apt-cache", "policy", name)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	return cmd
+}
+
+// pacmanMissing asks pacman's sync databases (no root needed) whether a package is in the repos. With no databases
+// it cannot tell, so it says no. shortcut: Fedora has no such check (dnf may refresh metadata over the network).
+func pacmanMissing(name string) bool {
+	if m, _ := filepath.Glob("/var/lib/pacman/sync/*.db"); len(m) == 0 {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := pacmanInfoCmd(ctx, name).Run()
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && ctx.Err() == nil // pacman ran and does not know it; a timeout (killed) or no pacman cannot tell
+}
+
+func pacmanInfoCmd(ctx context.Context, name string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "pacman", "-Si", name)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	return cmd
 }

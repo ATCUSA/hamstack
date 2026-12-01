@@ -225,3 +225,20 @@ func TestAFreshLookupSeesANewReleaseAtOnce(t *testing.T) {
 		t.Errorf("a fresh lookup with the clock set back: %q %v", v, err)
 	}
 }
+
+// While GitHub rate-limits, a fresh lookup must fail rather than hand back the remembered release: self-update would
+// say "nothing to install" with a newer release out.
+func TestAFreshLookupNeverFallsBackToTheCache(t *testing.T) {
+	g := newStub(t)
+	if tag, _, err := ReleaseAssets(context.Background(), "o/r"); err != nil || tag != "v1.2.0" {
+		t.Fatal(tag, err)
+	}
+	g.tag.Store("v1.3.0")
+	g.limited.Store(true)
+	if tag, _, err := ReleaseAssets(WithFresh(context.Background()), "o/r"); err == nil {
+		t.Errorf("a fresh lookup answered from the cache: %q", tag)
+	}
+	if tag, _, err := ReleaseAssets(context.Background(), "o/r"); err != nil || tag != "v1.2.0" {
+		t.Errorf("an ordinary lookup still gets the remembered answer while limited: %q %v", tag, err)
+	}
+}

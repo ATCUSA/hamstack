@@ -28,17 +28,17 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 		return s, "", err
 	}
 	// The catalog names a package for this family that this distribution does not have (Ubuntu and Pop!_OS lack
-	// some of Debian's): build it, and say why, rather than let apt fail halfway through a plan.
+	// some of Debian's; a package can leave Arch's repos for the AUR): build it, and say why, rather than fail halfway through a plan.
 	lacks := ""
 	if len(pkg.Distro[fam]) > 0 && len(names) == 0 && !fromSource {
 		lacks = fmt.Sprintf("%s has no %s package (checked its package lists)", e.Distro.Name, strings.Join(pkg.Distro[fam], ", "))
 	}
 	if pkg.Source == nil {
-		if lacks != "" {
-			return nil, "", fmt.Errorf("%s, and hamstack has no source recipe for %s: install it another way", lacks, pkg.Name)
-		}
 		if fam == "arch" && len(pkg.AUR) > 0 {
 			return nil, "", ErrAUR{Pkgs: pkg.AUR}
+		}
+		if lacks != "" {
+			return nil, "", fmt.Errorf("%s, and hamstack has no source recipe for %s: install it another way", lacks, pkg.Name)
 		}
 		if fromSource {
 			return nil, "", fmt.Errorf("%s has no source recipe in hamstack yet", pkg.Name)

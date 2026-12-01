@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -200,5 +201,20 @@ func TestFailedStepSaysWhatWasDoneAndWhatNext(t *testing.T) {
 func TestAptPolicyRunsInTheCLocale(t *testing.T) {
 	if cmd := aptPolicyCmd(context.Background(), "demo"); !slices.Contains(cmd.Env, "LC_ALL=C") {
 		t.Errorf("apt translates its field names; env: %v", cmd.Env)
+	}
+}
+
+func TestArchPackageMissingFromTheReposPointsToTheAUR(t *testing.T) {
+	e := env(distro.Arch, false)
+	e.PkgMissing = func(string) bool { return true }
+	pkg := catalog.Package{Name: "demo", Distro: map[string][]string{"arch": {"demo"}}, AUR: []string{"demo-git"}}
+	if _, _, err := AppPlan(context.Background(), e, pkg, "", false); !errors.As(err, new(ErrAUR)) {
+		t.Errorf("want the AUR answer: %v", err)
+	}
+}
+
+func TestPacmanMissing(t *testing.T) {
+	if cmd := pacmanInfoCmd(context.Background(), "demo"); !slices.Equal(cmd.Args, []string{"pacman", "-Si", "demo"}) || !slices.Contains(cmd.Env, "LC_ALL=C") {
+		t.Errorf("%v %v", cmd.Args, cmd.Env)
 	}
 }

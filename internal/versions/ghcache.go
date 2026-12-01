@@ -189,7 +189,7 @@ func githubGet(ctx context.Context, url string) ([]byte, error) {
 	}
 	tok := token()
 	if until := limitedUntil(); until.After(now()) {
-		if entry != nil {
+		if entry != nil && !fresh { // a fresh lookup says why it failed rather than give an old answer
 			return answer(entry) // better a day-old answer than none while GitHub says wait
 		}
 		return nil, &RateLimitError{Until: until, HaveToken: tok != ""}
@@ -208,7 +208,7 @@ func githubGet(ctx context.Context, url string) ([]byte, error) {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		if entry != nil {
+		if entry != nil && !fresh {
 			return answer(entry) // no network: the last answer is still the best there is
 		}
 		return nil, err
@@ -231,12 +231,12 @@ func githubGet(ctx context.Context, url string) ([]byte, error) {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden && limitReached(resp, body):
 		until := limitReset(resp)
 		setLimitedUntil(until)
-		if entry != nil {
+		if entry != nil && !fresh {
 			return answer(entry)
 		}
 		return nil, &RateLimitError{Until: until, HaveToken: tok != ""}
 	}
-	if entry != nil && resp.StatusCode >= 500 {
+	if entry != nil && !fresh && resp.StatusCode >= 500 {
 		return answer(entry)
 	}
 	return nil, fmt.Errorf("%s: %s", url, resp.Status)

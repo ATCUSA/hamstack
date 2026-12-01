@@ -108,7 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if(r.status===401){location.href="/login";throw Error("logged out")}
   if((r.status===428&&j.code==="dashboard-password-needed")||(r.status===403&&j.code==="dashboard-password-rejected"))return accountsPost(body,await askForDashboardPassword(r.status===403?j.error:""));
   if(!r.ok)throw Error(j.error||r.statusText);
-  accountsPost.last=current; // the two-factor setup's second step reuses it, so it is asked once (the server checks it again)
+  if(body.action==="2fa-begin")accountsPost.last=current; // the setup's second step reuses it, so it is asked once (the server checks it again)
   return j.result;
  }
  async function accountsDo(body,after){try{const res=await accountsPost(body);if(typeof res==="string")toast(res);if(after)after(res);else renderAccounts()}catch(e){if(e.message)toast(e.message,true)}}
@@ -128,7 +128,7 @@ document.addEventListener("DOMContentLoaded", () => {
    const code=input("6-digit code");code.inputMode="numeric";code.autocomplete="one-time-code";
    tfa.replaceChildren(el("div",{className:"inline-form"},
     el("p",{textContent:"1. In your authenticator app, scan this code, or add an account with the key below it (time-based, 6 digits, 30 seconds):"}),
-    res.qr?el("img",{src:res.qr,alt:"QR code for your authenticator app",width:240,height:240,style:"background:#fff;padding:8px;border-radius:8px;image-rendering:pixelated"}):null,
+    res.qr?el("img",{src:res.qr,alt:"QR code for your authenticator app",style:"background:#fff;padding:8px;border-radius:8px;max-width:100%"}):null,
     el("p",{},el("code",{textContent:res.secret,style:"font-size:1.1rem;user-select:all;overflow-wrap:anywhere"})),
     el("p",{},"On the phone itself you can instead open ",el("a",{href:res.uri,textContent:"this link"}),", which most authenticator apps take."),
     el("p",{textContent:"2. Type the code the app shows now:"}),

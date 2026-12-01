@@ -47,10 +47,10 @@ func TestOldLoginFailuresAreForgotten(t *testing.T) {
 	s, _ := sessionServer(t)
 	old := time.Now().Add(-2 * failWindow)
 	for i := 0; i < 1000; i++ {
-		s.failures[net.IPv4(10, 0, byte(i/256), byte(i)).String()] = []time.Time{old}
+		s.failures[net.IPv4(10, 0, byte(i/256), byte(i)).String()] = []failure{{at: old}}
 	}
 	s.reserve("192.0.2.1")
-	s.release("192.0.2.1", true)
+	s.release("192.0.2.1", true, "owner")
 	if n := len(s.failures); n > 1 {
 		t.Fatalf("%d addresses still remembered; old failures must be dropped", n)
 	}

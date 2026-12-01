@@ -112,6 +112,10 @@ func (s *Server) logsGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) appVerb(w http.ResponseWriter, r *http.Request) {
 	name, verb := r.PathValue("name"), r.PathValue("verb")
+	if (verb == "enable" || verb == "disable") && !requestAccount(r).Level.AtLeast(Admin) {
+		replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot change what starts at login: it needs an admin or owner account", requestAccount(r).Name))
+		return
+	}
 	switch verb {
 	case "enable", "disable":
 		as, ok := s.be.(AppAutostart)

@@ -141,9 +141,9 @@ type Server struct {
 	sessions  map[string]time.Time // hash of the login cookie -> expiry
 	who       map[string]loginOf   // hash of the login cookie -> its account; a login missing here is the owner's
 	lastSave  time.Time
-	pwPrint   string    // fingerprint of the owner's password, for logins made before accounts
-	pwCheck   time.Time // when the accounts were last compared
-	failures  map[string][]time.Time
+	pwPrint   string               // fingerprint of the owner's password, for logins made before accounts
+	pwCheck   time.Time            // when the accounts were last compared
+	failures  map[string][]failure // per address: wrong tries, each with the account it was against
 	pending   map[string]int       // password checks under way, per address: they count against the limit as they start
 	checking  chan struct{}        // at most two password checks at once: each is a deliberately slow hash
 	totpLast  map[string]int64     // account -> step of the last two-factor code accepted: a code works once
@@ -189,7 +189,7 @@ func New(be Backend, o Options) *Server {
 	if o.Logf == nil {
 		o.Logf = log.Printf
 	}
-	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, who: map[string]loginOf{}, failures: map[string][]time.Time{}, pending: map[string]int{}, totpLast: map[string]int64{}, enrolling: map[string]enrolling{}, checking: make(chan struct{}, 2)}
+	s := &Server{be: be, opt: o, sessions: map[string]time.Time{}, who: map[string]loginOf{}, failures: map[string][]failure{}, pending: map[string]int{}, totpLast: map[string]int64{}, enrolling: map[string]enrolling{}, checking: make(chan struct{}, 2)}
 	s.loadSessions()
 	s.pwPrint = s.passwordPrint()
 	return s
@@ -424,10 +424,10 @@ func (s *Server) reserve(ip string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for addr, times := range s.failures {
-		var recent []time.Time
-		for _, t := range times {
-			if time.Since(t) < failWindow {
-				recent = append(recent, t)
+		var recent []failure
+		for _, f := range times {
+			if time.Since(f.at) < failWindow {
+				recent = append(recent, f)
 			}
 		}
 		if len(recent) == 0 {
@@ -437,7 +437,7 @@ func (s *Server) reserve(ip string) bool {
 		}
 	}
 	recent := s.failures[ip]
-	if len(recent)+s.pending[ip] >= failLimit && (len(recent) == 0 || time.Since(recent[len(recent)-1]) < lockDuration) {
+	if len(recent)+s.pending[ip] >= failLimit && (len(recent) == 0 || time.Since(recent[len(recent)-1].at) < lockDuration) {
 		return false
 	}
 	s.pending[ip]++
@@ -453,17 +453,29 @@ func (s *Server) unreserve(ip string) {
 	}
 }
 
-// release ends a check reserve allowed: a wrong password is a failure; the right one clears ip's record.
-func (s *Server) release(ip string, ok bool) {
+// failure is one wrong try from an address, and the account it was against.
+type failure struct {
+	at      time.Time
+	account string
+}
+
+// release ends a check reserve allowed. A wrong try is a failure against account; a right one clears that account's
+// failures from ip, and only those: logging in to one's own account must not reset guesses at another's.
+func (s *Server) release(ip string, ok bool, account string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.pending[ip]--; s.pending[ip] <= 0 {
 		delete(s.pending, ip)
 	}
-	if ok {
+	if !ok {
+		s.failures[ip] = append(s.failures[ip], failure{at: time.Now(), account: account})
+		return
+	}
+	left := slices.DeleteFunc(s.failures[ip], func(f failure) bool { return f.account == account })
+	if len(left) == 0 {
 		delete(s.failures, ip)
 	} else {
-		s.failures[ip] = append(s.failures[ip], time.Now())
+		s.failures[ip] = left
 	}
 }
 
@@ -480,7 +492,7 @@ func (s *Server) tryAccount(ip, name, password string) (acct Account, ok, locked
 		return Account{}, false, true
 	}
 	acct, ok = s.checkAccount(name, password)
-	s.release(ip, ok)
+	s.release(ip, ok, name)
 	return acct, ok, false
 }
 
@@ -613,7 +625,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		default:
 			ok = true
 		}
-		s.release(ip, ok)
+		s.release(ip, ok, name)
 	}
 done:
 	if ok {
@@ -721,6 +733,11 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 	verb := r.PathValue("verb")
 	if verb != "start" && verb != "stop" && verb != "restart" && verb != "enable" && verb != "disable" {
 		reply(w, fmt.Errorf("unknown action %q", verb))
+		return
+	}
+	// Start at login is a setting, and stopping the dashboard shuts everyone out: an admin's.
+	if (verb == "enable" || verb == "disable" || r.PathValue("name") == "web") && !requestAccount(r).Level.AtLeast(Admin) {
+		replyErr(w, http.StatusForbidden, fmt.Errorf("the %s account cannot do this: it needs an admin or owner account", requestAccount(r).Name))
 		return
 	}
 	reply(w, s.be.Control(r.PathValue("name"), verb))

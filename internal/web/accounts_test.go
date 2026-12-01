@@ -331,3 +331,48 @@ func TestOnlyAnOwnerExposesTheStation(t *testing.T) {
 		t.Errorf("narrowing it makes nothing more exposed: %d", got)
 	}
 }
+
+// Logging in to one's own account must not reset the count of guesses at another account's password.
+func TestARightLoginClearsOnlyItsOwnAccountsWrongTries(t *testing.T) {
+	_, ts, _ := accountsSetup(t, map[string]Level{"k0club": Member})
+	for range failLimit - 1 {
+		loginAs(t, ts, "", "guess")
+	}
+	if _, code := loginAs(t, ts, "k0club", "k0club-pass"); code != http.StatusSeeOther {
+		t.Fatalf("the member's own login: %d", code)
+	}
+	loginAs(t, ts, "", "guess again")
+	if _, code := loginAs(t, ts, "", "owner-pass"); code != http.StatusUnauthorized {
+		t.Errorf("after %d wrong owner guesses, even the right password is not checked: %d", failLimit, code)
+	}
+}
+
+func post(t *testing.T, ts *httptest.Server, c *http.Client, path string) int {
+	t.Helper()
+	req, _ := http.NewRequest("POST", ts.URL+path, nil)
+	req.Header.Set("X-Hamstack", "1")
+	req.Header.Set("Origin", ts.URL)
+	r, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	return r.StatusCode
+}
+
+func TestMembersChangeNoSettingsThroughServicesOrApps(t *testing.T) {
+	_, ts, _ := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
+	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	admin, _ := loginAs(t, ts, "k1abc", "k1abc-pass")
+	for _, p := range []string{"/api/service/pat/enable", "/api/service/pat/disable", "/api/service/web/stop", "/api/service/web/restart", "/api/app/wsjtx/enable"} {
+		if got := post(t, ts, member, p); got != http.StatusForbidden {
+			t.Errorf("member %s: %d", p, got)
+		}
+		if got := post(t, ts, admin, p); got == http.StatusForbidden {
+			t.Errorf("admin %s refused", p)
+		}
+	}
+	if got := post(t, ts, member, "/api/service/pat/start"); got == http.StatusForbidden {
+		t.Error("a member still starts a service")
+	}
+}

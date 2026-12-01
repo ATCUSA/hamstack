@@ -101,7 +101,7 @@ function renderAvailable(data) {
   box.prepend(bar); sync();
 }
 fetch("/api/manage", {cache: "no-store"}).then(r => r.ok ? r.json() : Promise.reject(new Error("the list of programs is unavailable")))
-  .then(d => { renderInstalled(d); renderAvailable(d); }).catch(e => { $("installed").replaceChildren(); $("available").replaceChildren(el("p", {className: "bad", textContent: e.message})); });
+  .then(d => { renderInstalled(d); renderAvailable(d); }).catch(e => { $("installed-summary").textContent = ""; $("installed").replaceChildren(el("p", {className: "bad", textContent: e.message + ": reload the page to try again"})); $("available").replaceChildren(el("p", {className: "bad", textContent: e.message})); });
 
 async function act(path, label) {
   say(label + "…");

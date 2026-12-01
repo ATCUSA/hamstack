@@ -176,9 +176,7 @@ func githubGet(ctx context.Context, url string) ([]byte, error) {
 	if ctx.Value(refreshKey{}) != nil {
 		maxAge = 5 * time.Minute
 	}
-	if ctx.Value(freshKey{}) != nil {
-		maxAge = 0
-	}
+	fresh := ctx.Value(freshKey{}) != nil // checked by itself: a clock set back makes a cached entry's age negative
 	entry := readEntry(url)
 	answer := func(e *cacheEntry) ([]byte, error) {
 		if e.Status != http.StatusOK {
@@ -186,7 +184,7 @@ func githubGet(ctx context.Context, url string) ([]byte, error) {
 		}
 		return e.Body, nil
 	}
-	if entry != nil && now().Sub(entry.Fetched) < maxAge {
+	if entry != nil && !fresh && now().Sub(entry.Fetched) < maxAge {
 		return answer(entry)
 	}
 	tok := token()

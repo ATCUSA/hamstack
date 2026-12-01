@@ -216,4 +216,12 @@ func TestAFreshLookupSeesANewReleaseAtOnce(t *testing.T) {
 	if v, err := Latest(WithFresh(context.Background()), tool); err != nil || !strings.HasSuffix(v, "1.3.0") {
 		t.Errorf("a fresh lookup: %q %v", v, err)
 	}
+	// A clock set back after the answer was cached (no RTC, NTP not yet synced) makes its age negative.
+	g.tag.Store("v1.4.0")
+	prev := now
+	now = func() time.Time { return prev().Add(-time.Hour) }
+	defer func() { now = prev }()
+	if v, err := Latest(WithFresh(context.Background()), tool); err != nil || !strings.HasSuffix(v, "1.4.0") {
+		t.Errorf("a fresh lookup with the clock set back: %q %v", v, err)
+	}
 }

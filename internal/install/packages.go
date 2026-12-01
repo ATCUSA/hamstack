@@ -56,11 +56,18 @@ func aptMissing(name string) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "apt-cache", "policy", name).Output()
+	out, err := aptPolicyCmd(ctx, name).Output()
 	if err != nil {
 		return false
 	}
 	return aptPolicyMissing(string(out))
+}
+
+// aptPolicyCmd runs apt-cache policy in the C locale: apt translates "Candidate:" (German: "Installationskandidat:").
+func aptPolicyCmd(ctx context.Context, name string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "apt-cache", "policy", name)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	return cmd
 }
 
 // aptPolicyMissing reads apt-cache policy's output: nothing at all for a name apt has never heard of, or

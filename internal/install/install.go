@@ -84,6 +84,7 @@ func Run(steps []Step, o Options) error {
 		return fmt.Errorf("cancelled")
 	}
 	var cleanups []func()
+	finished := 0
 	defer func() {
 		for _, c := range slices.Backward(cleanups) {
 			c()
@@ -110,8 +111,11 @@ func Run(steps []Step, o Options) error {
 			fmt.Fprintf(o.Out, "  could not do this (%v); carrying on\n", err)
 			continue
 		}
+		if err == nil {
+			finished++
+		}
 		if err != nil {
-			return fmt.Errorf("step %d (%s) failed: %w%s", i+1, s.Desc, err, afterFailure(i, len(steps)))
+			return fmt.Errorf("step %d (%s) failed: %w%s", i+1, s.Desc, err, afterFailure(finished, i, len(steps)))
 		}
 		if err := done(); err != nil {
 			fmt.Fprintf(o.Out, "  note: could not record this change for 'hamstack uninstall': %v\n", err)
@@ -120,16 +124,16 @@ func Run(steps []Step, o Options) error {
 	return nil
 }
 
-// afterFailure tells someone whose plan stopped at step i (0-based) what state it left and what to do: finished
-// steps are kept (an install already done is skipped next time), later ones never ran.
-func afterFailure(i, n int) string {
+// afterFailure tells someone whose plan stopped at step i (0-based) what it left: how many earlier steps finished
+// (optional ones that failed do not count; temporary build folders are removed either way) and which never ran.
+func afterFailure(finished, i, n int) string {
 	msg := ""
-	switch i {
+	switch finished {
 	case 0:
 	case 1:
-		msg += "\n  step 1 finished and is kept"
+		msg += "\n  1 earlier step finished: what it installed stays (temporary build files are removed)"
 	default:
-		msg += fmt.Sprintf("\n  steps 1-%d finished and are kept", i)
+		msg += fmt.Sprintf("\n  %d earlier steps finished: what they installed stays (temporary build files are removed)", finished)
 	}
 	switch {
 	case n-i-1 == 1:

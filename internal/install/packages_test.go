@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,12 +183,22 @@ func TestFailedStepSaysWhatWasDoneAndWhatNext(t *testing.T) {
 	ok := func() error { return nil }
 	steps := []Step{{Desc: "Download a", Do: ok}, {Desc: "Install b", Do: func() error { return fmt.Errorf("exit status 100") }}, {Desc: "Install c", Do: ok}}
 	err := Run(steps, Options{Yes: true, Out: io.Discard})
-	for _, want := range []string{"step 2 (Install b) failed: exit status 100", "step 1 finished and is kept", "step 3 did not run", "then run it again"} {
+	for _, want := range []string{"step 2 (Install b) failed: exit status 100", "1 earlier step finished", "step 3 did not run", "then run it again"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in: %v", want, err)
 		}
 	}
-	if err := Run(steps[1:2], Options{Yes: true, Out: io.Discard}); err == nil || strings.Contains(err.Error(), "kept") {
+	optional := []Step{{Desc: "Try a", Optional: true, Do: func() error { return fmt.Errorf("no") }}, steps[1]}
+	if err := Run(optional, Options{Yes: true, Out: io.Discard}); err == nil || strings.Contains(err.Error(), "finished") {
+		t.Errorf("an optional step that failed did not finish: %v", err)
+	}
+	if err := Run(steps[1:2], Options{Yes: true, Out: io.Discard}); err == nil || strings.Contains(err.Error(), "stays") {
 		t.Errorf("nothing finished, nothing to keep: %v", err)
+	}
+}
+
+func TestAptPolicyRunsInTheCLocale(t *testing.T) {
+	if cmd := aptPolicyCmd(context.Background(), "demo"); !slices.Contains(cmd.Env, "LC_ALL=C") {
+		t.Errorf("apt translates its field names; env: %v", cmd.Env)
 	}
 }

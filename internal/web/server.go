@@ -148,6 +148,7 @@ type Server struct {
 	checking  chan struct{}        // at most two password checks at once: each is a deliberately slow hash
 	totpLast  map[string]int64     // account -> step of the last two-factor code accepted: a code works once
 	enrolling map[string]enrolling // account -> the two-factor key shown to it, until it confirms a code
+	enrollMu  sync.Mutex           // two-factor setup steps, one at a time
 }
 
 const (
@@ -342,7 +343,7 @@ func (s *Server) allowed(rl rule, r *http.Request, a Account) error {
 		}
 	}
 	if rl.operate != nil && !s.mayOperateNow(a, rl.operate(r)) {
-		return fmt.Errorf("the %s account may only watch here: operating it needs a grant from an admin (Settings, Accounts)", a.Name)
+		return fmt.Errorf("the %s account may only watch here: operating it needs a grant (an admin, on the station computer: hamstack dashboard access grant NAME PROFILE operate)", a.Name)
 	}
 	return nil
 }
@@ -607,7 +608,11 @@ func (s *Server) tryAccount(ip, name, password string) (acct Account, ok, locked
 		return Account{}, false, true
 	}
 	acct, ok = s.checkAccount(name, password)
-	s.release(ip, ok, name)
+	if ok {
+		s.unreserve(ip) // a confirmation is not a sign-in: it leaves earlier wrong tries (codes too) counted
+	} else {
+		s.release(ip, false, name)
+	}
 	return acct, ok, false
 }
 
@@ -637,6 +642,19 @@ func (s *Server) checkAccount(name, password string) (Account, bool) {
 	return acct, true
 }
 
+// ownerWithBrokenAccounts is the owner while accounts.json cannot be read: its second factor is kept there, so the
+// owner's password alone lets it in until the file is fixed (other accounts stay out), rather than locking it out.
+func (s *Server) ownerWithBrokenAccounts(a Account) bool {
+	if a.Name != OwnerName {
+		return false
+	}
+	if _, err := LoadAccounts(s.opt.PasswordFile); err != nil {
+		s.opt.Logf("dashboard: the owner logs in without two-factor because %v", err)
+		return true
+	}
+	return false
+}
+
 // dummyHash is checked for a name that has no account, so that a wrong name takes as long as a wrong password. Made on
 // first use: it is a deliberately slow hash, and every hamstack command would otherwise pay for it at start.
 var dummyHash = sync.OnceValue(func() string { h, _ := HashPassword("no account has this password"); return h })
@@ -651,10 +669,11 @@ type loginView struct {
 // counts it. Under s.mu, so two logins at once cannot both use the same code.
 func (s *Server) secondFactor(a Account, code string) bool {
 	s.mu.Lock()
-	step := checkTOTP(a.TOTP, code, time.Now(), s.totpLast[a.Name])
+	step := checkTOTP(a.TOTP, code, time.Now(), max(s.totpLast[a.Name], a.TOTPStep))
 	ok := step > 0
 	if ok {
 		s.totpLast[a.Name] = step
+		ok = useTOTPStep(s.opt.PasswordFile, a.Name, step) // kept in the file, so a restart cannot make it work again
 	} else if len(strings.ReplaceAll(code, " ", "")) != 6 {
 		ok = useRecoveryCode(s.opt.PasswordFile, a.Name, code)
 	}
@@ -733,7 +752,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			goto done
 		case acct.TOTP != "" && !s.secondFactor(acct, code):
 			view.NeedCode, view.Error = true, "That code is not right, or was already used. Type the password and a new code."
-		case acct.TOTP == "" && s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor():
+		case acct.TOTP == "" && s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor() && !s.ownerWithBrokenAccounts(acct):
 			view.Error = "This station requires two-factor sign-in, and the " + acct.Name + " account has not set it up. On the radio computer, run: hamstack dashboard user 2fa " + acct.Name
 			s.unreserve(ip)
 			goto done
@@ -751,9 +770,6 @@ done:
 		}
 		tok := hex.EncodeToString(b)
 		s.mu.Lock()
-		// The password this login was made with is the one logins now count against. Without this, a dashboard
-		// started before its password was set would see a "changed" password and end this login at once.
-		s.pwPrint, s.pwCheck = s.passwordPrint(), time.Now()
 		s.sessions[hashToken(tok)] = time.Now().Add(sessionTTL)
 		s.who[hashToken(tok)] = loginOf{Name: acct.Name, Print: acct.print()}
 		s.saveSessionsLocked()

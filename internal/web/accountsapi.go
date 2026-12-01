@@ -154,6 +154,8 @@ func (s *Server) accountAction(me Account, req accountRequest) (any, error) {
 		}
 		return name + " is now " + string(req.Level) + ".", SetAccountLevel(pwf, name, req.Level)
 	case "2fa-begin":
+		s.enrollMu.Lock() // one setup step at a time: a new key cannot replace one being confirmed
+		defer s.enrollMu.Unlock()
 		secret, err := NewTOTPSecret()
 		if err != nil {
 			return nil, err
@@ -170,6 +172,8 @@ func (s *Server) accountAction(me Account, req accountRequest) (any, error) {
 		}
 		return out, nil
 	case "2fa-confirm":
+		s.enrollMu.Lock() // two confirmations at once would hand out two sets of recovery codes, one of them dead
+		defer s.enrollMu.Unlock()
 		s.mu.Lock()
 		e, ok := s.enrolling[me.Name]
 		s.mu.Unlock()
@@ -204,7 +208,11 @@ func (s *Server) accountAction(me Account, req accountRequest) (any, error) {
 		if me.Level != Owner || t.Name == OwnerName {
 			return nil, notAllowed("resetting another account's two-factor sign-in needs an owner account (and the main owner's own is reset from the radio computer)")
 		}
-		return name + "'s two-factor sign-in is reset: it can log in with its password and set it up again.", SetAccountTwoFactor(pwf, name, "", nil)
+		msg := name + "'s two-factor sign-in is reset: it can log in with its password and set it up again."
+		if s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor() {
+			msg = name + "'s two-factor sign-in is reset. This station requires it, so " + name + " cannot log in until it is set up again on the station computer: hamstack dashboard user 2fa " + name
+		}
+		return msg, SetAccountTwoFactor(pwf, name, "", nil)
 	}
 	return nil, fmt.Errorf("unknown accounts action %q", req.Action)
 }

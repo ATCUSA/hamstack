@@ -286,15 +286,19 @@ func TestTheConsoleAndDesktopAreForOwners(t *testing.T) {
 	_, ts, _ := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
 	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
 	admin, _ := loginAs(t, ts, "k1abc", "k1abc-pass")
-	owner, _ := loginAs(t, ts, "", "owner-pass")
+	owner, code := loginAs(t, ts, "", "owner-pass")
+	if code != http.StatusSeeOther {
+		t.Fatalf("the owner logs in: %d", code)
+	}
 	for _, p := range []string{"/vnc/console", "/vnc/desktop", "/ws/console", "/ws/desktop"} {
 		for who, c := range map[string]*http.Client{"member": member, "admin": admin} {
 			if got := get(t, ts, c, p); got != http.StatusForbidden {
 				t.Errorf("%s opens %s: %d", who, p, got)
 			}
 		}
-		if got := get(t, ts, owner, p); got == http.StatusForbidden {
-			t.Errorf("the owner is refused %s", p)
+		// Past the rules: no noVNC in this test (404) or no program behind it (not 401, 403 or a login redirect).
+		if got := get(t, ts, owner, p); got == http.StatusForbidden || got == http.StatusUnauthorized || got == http.StatusSeeOther {
+			t.Errorf("the owner is refused %s: %d", p, got)
 		}
 	}
 	if got := get(t, ts, member, "/vnc/wsjtx"); got != http.StatusForbidden {
@@ -383,5 +387,69 @@ func TestMembersChangeNoSettingsThroughServicesOrApps(t *testing.T) {
 	}
 	if got := post(t, ts, member, "/api/service/pat/enable"); got != http.StatusForbidden {
 		t.Errorf("but a grant to operate changes no settings: %d", got)
+	}
+}
+
+// A code works once, a dashboard restart included.
+func TestAUsedCodeStaysUsedAcrossARestart(t *testing.T) {
+	_, ts, pwf := accountsSetup(t, map[string]Level{"k0club": Member})
+	secret, _ := NewTOTPSecret()
+	_ = SetAccountTwoFactor(pwf, "k0club", secret, nil)
+	code, _ := TOTPCode(secret, time.Now())
+	if got := loginCode(t, ts, "k0club", "k0club-pass", code); got != http.StatusSeeOther {
+		t.Fatalf("first use: %d", got)
+	}
+	again := httptest.NewTLSServer(New(&fakeBackend{}, Options{PasswordFile: pwf, Logf: func(string, ...any) {}}).Handler())
+	defer again.Close()
+	if got := loginCode(t, again, "k0club", "k0club-pass", code); got != http.StatusUnauthorized {
+		t.Errorf("the same code after a restart: %d", got)
+	}
+}
+
+// Typing one's password to confirm a change is not a sign-in: it leaves earlier wrong codes counted.
+func TestAConfirmationDoesNotClearWrongCodes(t *testing.T) {
+	_, ts, pwf := accountsSetup(t, map[string]Level{"k0club": Member})
+	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	secret, _ := NewTOTPSecret()
+	_ = SetAccountTwoFactor(pwf, "k0club", secret, nil)
+	for range failLimit - 1 {
+		loginCode(t, ts, "k0club", "k0club-pass", "000000")
+	}
+	if code, _ := accountsCall(t, ts, member, `{"action":"2fa-begin","current":"k0club-pass"}`); code != http.StatusOK {
+		t.Fatalf("confirmation: %d", code)
+	}
+	loginCode(t, ts, "k0club", "k0club-pass", "111111")
+	right, _ := TOTPCode(secret, time.Now())
+	if got := loginCode(t, ts, "k0club", "k0club-pass", right); got != http.StatusUnauthorized {
+		t.Errorf("still locked after %d wrong codes: %d", failLimit, got)
+	}
+}
+
+func TestPasswordLengthCountsCharacters(t *testing.T) {
+	pwf := filepath.Join(t.TempDir(), "web-password")
+	if err := AddAccount(pwf, "k0club", Member, "éééé"); err == nil {
+		t.Error("four characters (eight bytes) accepted")
+	}
+	if err := AddAccount(pwf, "k0club", Member, "éééééééé"); err != nil {
+		t.Errorf("eight characters: %v", err)
+	}
+}
+
+func TestARequestAfterLogoutHasNoAccount(t *testing.T) {
+	s, ts, _ := accountsSetup(t, nil)
+	c, _ := loginAs(t, ts, "", "owner-pass")
+	u, _ := url.Parse(ts.URL)
+	req := httptest.NewRequest("GET", "/", nil)
+	for _, ck := range c.Jar.Cookies(u) {
+		req.AddCookie(ck)
+	}
+	if a := s.accountOf(req); a.Level != Owner {
+		t.Fatalf("logged in: %+v", a)
+	}
+	s.mu.Lock()
+	s.sessions = map[string]time.Time{}
+	s.mu.Unlock()
+	if a := s.accountOf(req); a.Level != "" {
+		t.Errorf("after the login ended: %+v", a)
 	}
 }

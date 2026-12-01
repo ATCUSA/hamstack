@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/x/term"
@@ -508,7 +509,7 @@ func webServe() error {
 	}()
 	srv := web.New(webBackend{}, web.Options{
 		Addr: net.JoinHostPort(config.BindHost(cfg.NetworkAccess("web", cfg.Web.EffectiveAccess()), netinfo.LANAddrs()), strconv.Itoa(cfg.Web.ListenPort())), CertFile: cert, KeyFile: key, PasswordFile: pwf, SessionFile: filepath.Join(filepath.Dir(pwf), "web-sessions"), NoVNCDir: noVNCDir(), NoVNCPath: noVNCDir,
-		RequireTwoFactor: func() bool { c, err := config.Load(); return err == nil && c.Web != nil && c.Web.TwoFactor },
+		RequireTwoFactor: requireTwoFactor(cfg.Web.TwoFactor),
 		Logf:             func(f string, a ...any) { fmt.Fprintf(os.Stderr, "hamstack: "+f+"\n", a...) },
 	})
 	return srv.ListenAndServe()
@@ -919,4 +920,17 @@ func desktopWanted(want bool, capability func() (string, string)) (bool, string)
 		return false, "Whole-desktop sharing skipped: " + why
 	}
 	return true, ""
+}
+
+// requireTwoFactor reads the "two-factor sign-in required" setting at each login. When the config cannot be read (a
+// half-written or removed file) it keeps the last value it read, so a broken file never turns the requirement off.
+func requireTwoFactor(start bool) func() bool {
+	var last atomic.Bool
+	last.Store(start)
+	return func() bool {
+		if c, err := config.Load(); err == nil {
+			last.Store(c.Web != nil && c.Web.TwoFactor)
+		}
+		return last.Load()
+	}
 }

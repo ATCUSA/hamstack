@@ -172,3 +172,25 @@ func newTLS(t *testing.T, s *Server) *httptest.Server {
 	t.Cleanup(ts.Close)
 	return ts
 }
+
+// Changes made at once (the dashboard and the command line are separate processes) do not undo each other.
+func TestAccountChangesAtOnceAreAllKept(t *testing.T) {
+	pwf := filepath.Join(t.TempDir(), "web-password")
+	h, _ := HashPassword("owner-pass")
+	_ = SavePasswordHash(pwf, h)
+	if err := AddAccount(pwf, "k0club", Member, "k0club-pass"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	for i := range 20 {
+		go func() { done <- SetGrant(pwf, "k0club", "rig:r"+string(rune('a'+i)), Operate) }()
+	}
+	for range 20 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, grants, _ := LoadAccess(pwf); len(grants) != 20 {
+		t.Errorf("%d of 20 grants kept", len(grants))
+	}
+}

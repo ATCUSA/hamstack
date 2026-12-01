@@ -60,7 +60,8 @@ sign-in there (scan the QR code with the app); admins and owners also add and re
 touch an owner account or make a new owner; an owner can also reset another account's two-factor). Every change
 asks for your own password again. From the station computer, `hamstack dashboard user list|level|password|remove`
 does the same. If `accounts.json` gets damaged, the
-owner's password keeps working and the other accounts are kept out until it is fixed. Settings' "dashboard password"
+owner's password keeps working (even when two-factor is required, since the owner's second factor is kept in that
+file) and the other accounts are kept out until it is fixed. Settings' "dashboard password"
 change sets the owner account's password; other accounts change theirs with `hamstack dashboard user password NAME`.
 
 **Two-factor sign-in** (the 6-digit codes of any authenticator app, TOTP): `hamstack dashboard user 2fa NAME` shows a

@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
+	"unicode/utf8"
 )
 
 // Accounts (docs/multi-user.md, phase 2). The owner account, named "owner", is the dashboard password a single-user
@@ -42,6 +44,7 @@ type Account struct {
 	Hash  string `json:"hash,omitempty"` // empty for the owner account: its hash is the password file
 	// TOTP is the two-factor secret, when the account has set it up; Recovery the hashes of its unused recovery codes.
 	TOTP     string   `json:"totp,omitempty"`
+	TOTPStep int64    `json:"totp_step,omitempty"` // the last code's time step accepted: a code works once, across restarts too
 	Recovery []string `json:"recovery,omitempty"`
 }
 
@@ -74,6 +77,23 @@ const (
 	Operate Access = "operate"
 )
 
+// lockAccounts takes the accounts lock, which the dashboard and the command line share (they are separate processes):
+// every change reads the file, edits it and writes it back under it, so two changes at once cannot undo each other.
+func lockAccounts(pwFile string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(pwFile), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(accountsPath(pwFile)+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("locking the accounts file: %w", err)
+	}
+	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+}
+
 // readAccountsFile is the whole file, or an empty one when it does not exist.
 func readAccountsFile(pwFile string) (accountsFile, error) {
 	var f accountsFile
@@ -104,7 +124,7 @@ func LoadAccounts(pwFile string) ([]Account, error) {
 	out := []Account{owner}
 	for _, a := range f.Accounts {
 		if a.Name == OwnerName { // only its second factor is kept here: its password is the password file
-			out[0].TOTP, out[0].Recovery = a.TOTP, a.Recovery
+			out[0].TOTP, out[0].TOTPStep, out[0].Recovery = a.TOTP, a.TOTPStep, a.Recovery
 			continue
 		}
 		if !accountName.MatchString(a.Name) || a.Level.rank() == 0 {
@@ -125,7 +145,7 @@ func saveAccounts(pwFile string, all []Account) error {
 	for _, a := range all {
 		if a.Name == OwnerName {
 			if a.TOTP != "" || len(a.Recovery) > 0 {
-				f.Accounts = append(f.Accounts, Account{Name: OwnerName, Level: Owner, TOTP: a.TOTP, Recovery: a.Recovery})
+				f.Accounts = append(f.Accounts, Account{Name: OwnerName, Level: Owner, TOTP: a.TOTP, TOTPStep: a.TOTPStep, Recovery: a.Recovery})
 			}
 			continue
 		}
@@ -171,6 +191,11 @@ func AddAccount(pwFile, name string, level Level, password string) error {
 	if level.rank() == 0 {
 		return fmt.Errorf("%q is not a level: use member, admin or owner", level)
 	}
+	unlock, err := lockAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	all, err := LoadAccounts(pwFile)
 	if err != nil {
 		return err
@@ -187,12 +212,16 @@ func AddAccount(pwFile, name string, level Level, password string) error {
 
 // RemoveAccount deletes an account; its logins end within seconds. The owner account cannot be removed.
 func RemoveAccount(pwFile, name string) error {
-	if err := changeAccount(pwFile, name, func(all []Account, i int) ([]Account, error) {
-		return slices.Delete(all, i, i+1), nil
-	}); err != nil {
-		return err
+	if name == OwnerName {
+		return fmt.Errorf("the %s account is the dashboard password: it cannot be removed", OwnerName)
 	}
-	return editAccess(pwFile, func(f *accountsFile) error { // its grants and group places go with it
+	// One write: the account, its grants and its group places go together, or none of them does.
+	return editAccess(pwFile, func(f *accountsFile) error {
+		n := len(f.Accounts)
+		f.Accounts = slices.DeleteFunc(f.Accounts, func(a Account) bool { return a.Name == name })
+		if len(f.Accounts) == n {
+			return fmt.Errorf("there is no account named %s ('hamstack dashboard user list' shows them)", name)
+		}
 		f.Grants = slices.DeleteFunc(f.Grants, func(g Grant) bool { return g.To == name })
 		for i := range f.Groups {
 			f.Groups[i].Members = slices.DeleteFunc(f.Groups[i].Members, func(m string) bool { return m == name })
@@ -231,6 +260,11 @@ func changeAccount(pwFile, name string, change func([]Account, int) ([]Account, 
 	if name == OwnerName {
 		return fmt.Errorf("the %s account is the dashboard password: change it with 'hamstack dashboard password'; it cannot be removed or lowered", OwnerName)
 	}
+	unlock, err := lockAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	all, err := LoadAccounts(pwFile)
 	if err != nil {
 		return err
@@ -247,7 +281,7 @@ func changeAccount(pwFile, name string, change func([]Account, int) ([]Account, 
 }
 
 func hashNew(password string) (string, error) {
-	if len(password) < 8 {
+	if utf8.RuneCountInString(password) < 8 {
 		return "", errors.New("use at least 8 characters: the dashboard can key your transmitter")
 	}
 	return HashPassword(password)
@@ -265,7 +299,7 @@ func (a Account) print() string {
 // SetAccountTwoFactor sets an account's two-factor secret and recovery code hashes; an empty secret turns it off.
 // It works for the owner account too.
 func SetAccountTwoFactor(pwFile, name, secret string, recovery []string) error {
-	return editAccount(pwFile, name, func(a *Account) { a.TOTP, a.Recovery = secret, recovery })
+	return editAccount(pwFile, name, func(a *Account) { a.TOTP, a.TOTPStep, a.Recovery = secret, 0, recovery })
 }
 
 // useRecoveryCode takes a recovery code off an account if it is one of its unused codes.
@@ -281,6 +315,11 @@ func useRecoveryCode(pwFile, name, code string) bool {
 
 // editAccount changes one account, the owner's included (its second factor only: its password is the password file).
 func editAccount(pwFile, name string, edit func(*Account)) error {
+	unlock, err := lockAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	all, err := LoadAccounts(pwFile)
 	if err != nil {
 		return err
@@ -300,6 +339,11 @@ func LoadAccess(pwFile string) ([]Group, []Grant, error) {
 }
 
 func editAccess(pwFile string, edit func(*accountsFile) error) error {
+	unlock, err := lockAccounts(pwFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	f, err := readAccountsFile(pwFile)
 	if err != nil {
 		return err
@@ -398,4 +442,16 @@ func mayOperate(a Account, groups []Group, grants []Grant, profiles []string) bo
 		}
 	}
 	return true
+}
+
+// useTOTPStep records that a code of an account's step was accepted, unless a step as new was already: it reports
+// whether this one may be used. Kept in the file, so a dashboard restart cannot make a used code work again.
+func useTOTPStep(pwFile, name string, step int64) bool {
+	fresh := false
+	err := editAccount(pwFile, name, func(a *Account) {
+		if step > a.TOTPStep {
+			a.TOTPStep, fresh = step, true
+		}
+	})
+	return err == nil && fresh
 }

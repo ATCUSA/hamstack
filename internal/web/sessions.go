@@ -144,6 +144,10 @@ func (s *Server) accountOf(r *http.Request) Account {
 	name := OwnerName
 	if c, err := r.Cookie(cookieName); err == nil {
 		s.mu.Lock()
+		if _, live := s.sessions[hashToken(c.Value)]; !live {
+			s.mu.Unlock()
+			return Account{} // the login ended (logout, expiry) since it was checked: no level at all
+		}
 		if w, ok := s.who[hashToken(c.Value)]; ok {
 			name = w.Name
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,5 +40,29 @@ func TestEnrollTwoFactorSavesOnlyAfterARightCode(t *testing.T) {
 	}
 	if err := enrollTwoFactor(pwf, "nobody", secret, bufio.NewReader(strings.NewReader(code+"\n")), &out, now); err == nil {
 		t.Error("an account that does not exist")
+	}
+}
+
+// A config that cannot be read keeps the requirement as it last was: it never turns two-factor off.
+func TestRequireTwoFactorSurvivesABrokenConfig(t *testing.T) {
+	h := t.TempDir()
+	t.Setenv("HOME", h)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
+	if err := os.MkdirAll(filepath.Join(h, ".config", "hamstack"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgFile := filepath.Join(h, ".config", "hamstack", "config.json")
+	if err := os.WriteFile(cfgFile, []byte(`{"web":{"two_factor":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	req := requireTwoFactor(false)
+	if !req() {
+		t.Fatal("read from the config")
+	}
+	if err := os.WriteFile(cfgFile, []byte(`{not json`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !req() {
+		t.Error("a broken config turned the requirement off")
 	}
 }

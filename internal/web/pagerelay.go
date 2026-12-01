@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -95,8 +96,21 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			profiles = []string{"*"} // a page that names nothing it operates needs a grant on everything
 		}
 		pageRule := operating(func(*http.Request) []string { return profiles })
+		// An open socket also ends when the page now belongs to something else (another station on the same port).
+		samePage := func() bool {
+			be, ok := s.be.(ModemPages)
+			if !ok {
+				return false
+			}
+			for _, q := range be.ModemPages() {
+				if q.Port == p.Port {
+					return q.Name == p.Name && q.Target == p.Target && slices.Equal(q.Profiles, p.Profiles)
+				}
+			}
+			return false
+		}
 		if a := s.accountOf(r); s.allowed(pageRule, r, a) != nil {
-			http.Error(w, p.Title+"'s page can make the radio transmit: the "+a.Name+" account needs a grant to operate it (ask an admin: Settings, Accounts)", http.StatusForbidden)
+			http.Error(w, p.Title+"'s page can make the radio transmit: the "+a.Name+" account needs a grant to operate it (an admin, on the station computer: hamstack dashboard access grant "+a.Name+" PROFILE operate)", http.StatusForbidden)
 			return
 		}
 		if (r.Method != http.MethodGet && r.Method != http.MethodHead || isUpgrade(r)) && (!sameOrigin(r) || isUpgrade(r) && r.Header.Get("Origin") == "") {
@@ -105,7 +119,7 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 		}
 		if isUpgrade(r) {
 			// Through the dashboard's own relay, so the socket closes when the login ends.
-			still := func() bool { return s.allowed(pageRule, r, s.accountOf(r)) == nil }
+			still := func() bool { return s.allowed(pageRule, r, s.accountOf(r)) == nil && samePage() }
 			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutCookie(r.Header.Get("Cookie"), cookieName))
 			return
 		}
@@ -124,7 +138,7 @@ func (s *Server) pageRelays(ctx context.Context, host, dashPort string, tlsCfg *
 	follow := func() {
 		want := map[string]ModemPage{}
 		for _, p := range be.ModemPages() {
-			want[fmt.Sprintf("%s:%d:%d", p.Name, p.Port, p.Target)] = p
+			want[fmt.Sprintf("%s:%d:%d:%v", p.Name, p.Port, p.Target, p.Profiles)] = p
 		}
 		mu.Lock()
 		defer mu.Unlock()

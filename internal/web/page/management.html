@@ -114,7 +114,7 @@ document.addEventListener("DOMContentLoaded", () => {
  async function accountsDo(body,after){try{const res=await accountsPost(body);if(typeof res==="string")toast(res);if(after)after(res);else renderAccounts()}catch(e){if(e.message)toast(e.message,true)}}
  const levelName={member:"member: uses the station, changes no settings",admin:"admin: also changes settings",owner:"owner: everything"};
  async function renderAccounts(){
-  let st;try{const r=await fetch("/api/accounts",{cache:"no-store"});if(r.status===401){location.href="/login";return}st=await r.json()}catch(e){panel.replaceChildren(card("Accounts unavailable",e.message));return}
+  let st;try{const r=await fetch("/api/accounts",{cache:"no-store"});if(r.status===401){location.href="/login";return}st=await r.json()}catch(e){if(current==="Accounts")panel.replaceChildren(card("Accounts unavailable",e.message));return}
   if(current!=="Accounts")return;
   panel.replaceChildren();
   const me=st.me;
@@ -152,7 +152,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const p=input("New password");p.type="password";p.autocomplete="new-password";
     const pf=hid(form("Set password",[["New password",p]],()=>accountsDo({action:"password",name:a.name,password:p.value})));
     acts.push(pencil(lf,"Level"),pencil(pf,"Password"),button("Remove",async()=>{if(await askConfirm("Remove the account "+a.name+"? Its logins end.",null,true))accountsDo({action:"remove",name:a.name})}));
-    if(me.level==="owner"&&a.twoFactor)acts.push(button("Reset two-factor",async()=>{if(await askConfirm("Reset "+a.name+"'s two-factor sign-in? It can then log in with its password alone and set it up again."))accountsDo({action:"2fa-off",name:a.name})}));
+    if(me.level==="owner"&&a.twoFactor)acts.push(button("Reset two-factor",async()=>{if(await askConfirm(st.required?"Reset "+a.name+"'s two-factor sign-in? This station requires it, so "+a.name+" cannot log in until it is set up again on the station computer: hamstack dashboard user 2fa "+a.name:"Reset "+a.name+"'s two-factor sign-in? It can then log in with its password alone and set it up again."))accountsDo({action:"2fa-off",name:a.name})}));
     panel.append(item(a.name,(levelName[a.level]||a.level)+" · two-factor "+(a.twoFactor?"on":"off"),acts,lf,pf));
    }else panel.append(item(a.name,(levelName[a.level]||a.level)+" · two-factor "+(a.twoFactor?"on":"off")+(a.name==="owner"?" · its password is set on the station computer (hamstack dashboard password)":""),[]));
   }

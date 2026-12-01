@@ -6,6 +6,8 @@ The CLI and terminal interface share the configuration and backend operations. T
 
 ## Next steps
 
+- **Shared stations** ([design](multi-user.md)): dashboard accounts with member, admin and owner levels and two-factor sign-in are built (managed from the CLI). Next: managing accounts and setting up two-factor from the dashboard, then groups and per-profile access, one operator per radio with access requests, an audit log, and a system install for a computer several people use.
+
 - **More direct browser controls:** replace remaining console-only guided workflows with accessible native forms and progress reporting, including operations that need interactive privilege approval.
 - **Certificates:** offer configuration of ACME-issued certificates alongside the existing generated and user-supplied certificates.
 - **Remote desktop compatibility:** test X11 and supported Wayland compositors on more distributions and improve diagnostics when capture or input protocols are missing.

@@ -4,6 +4,7 @@ import { getCollection, render, type CollectionEntry } from "astro:content";
 // page needs no change to the site.
 export const groups: { title: string; slugs: string[] }[] = [
   { title: "Using hamstack", slugs: ["interface", "remote-access", "radios-and-sites", "hardware-and-services", "programs", "packet", "gps", "network"] },
+  { title: "Plans", slugs: ["multi-user", "app-folders"] },
   { title: "Testing and helping", slugs: ["roadmap", "testing", "hardware-testing"] },
   { title: "Under the hood", slugs: ["architecture"] },
 ];
@@ -11,7 +12,7 @@ export const groups: { title: string; slugs: string[] }[] = [
 // One line under each title on the docs index. A page without one simply shows none.
 export const blurbs: Record<string, string> = {
   interface: "The terminal interface: tabs, mouse and keyboard.",
-  "remote-access": "HTTPS dashboard, browser VNC, desktop compatibility and the optional console.",
+  "remote-access": "HTTPS dashboard, accounts and two-factor sign-in, browser VNC, desktop compatibility and the optional console.",
   roadmap: "What is available now and what remains to be done.",
   "radios-and-sites": "Rigs, choosing a radio, sites (home, the EOC, the club) and callsigns.",
   "hardware-and-services": "Finding your radio's USB devices, permissions, and what runs as a service.",
@@ -22,6 +23,8 @@ export const blurbs: Record<string, string> = {
   testing: "How hamstack is tested, from unit tests to real systemd in containers.",
   "hardware-testing": "How to try it with a real radio, and send a report that helps.",
   architecture: "How the pieces fit together, for people changing the code.",
+  "multi-user": "Shared stations: accounts, two-factor sign-in, radio locks and a system install (partly built).",
+  "app-folders": "Each program in its own folder, for a clean uninstall with a backup.",
 };
 
 export type Doc = { slug: string; title: string; entry: CollectionEntry<"docs"> };

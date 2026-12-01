@@ -100,7 +100,7 @@ interface shows every setting, marked `[advanced]` or `[expert]`, since it runs 
 ## Advanced console
 
 Remote access includes an optional browser console. It is off by default, needs Expert mode to turn on, and needs
-xterm, TigerVNC and noVNC. Enabling it gives every signed-in dashboard user full terminal access as the operating-system user running hamstack. It starts the TUI; quitting the TUI leaves a shell. Use it only when all dashboard users are trusted with that access. You can enable or disable it in Remote access or with `hamstack web console on|off`.
+xterm, TigerVNC and noVNC. Enabling it gives owner accounts full terminal access as the operating-system user running hamstack (members and admins cannot open it, nor the whole desktop). It starts the TUI; quitting the TUI leaves a shell. Use it only when every owner account is trusted with that access. You can enable or disable it in Remote access or with `hamstack web console on|off`.
 
 Web package operations display a plan, and noninteractive sudo reports when local authorization is needed. The console can handle operations that need an interactive terminal. Restarting the dashboard briefly disconnects browser sessions; disabling it requires local access to enable it again.
 

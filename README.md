@@ -328,7 +328,9 @@ To start it at login, `hamstack enable data2g` (with `hamstack linger on` on a h
 
 ## Web dashboard
     hamstack dashboard on [--port 443] [--cert FILE --key FILE]   # installs Xvnc and noVNC, asks before using sudo
-    hamstack dashboard password                                   # nobody can log in until this is set
+    hamstack dashboard password                                   # nobody can log in until this is set (the owner account)
+    hamstack dashboard user add NAME [--level member|admin|owner] # more people, each with their own login
+    hamstack dashboard user 2fa NAME                              # two-factor sign-in with an authenticator app
     hamstack dashboard                                      # state and address;  hamstack dashboard off
 
 One HTTPS page for the whole station: every service with its state, start, stop and restart, links to the programs' own web UIs
@@ -340,6 +342,11 @@ dashboard relays noVNC in the browser to it. "Full desktop" shares the computer'
 - **One way in.** The VNC servers listen on localhost with no VNC password; only the dashboard reaches them, after a login. The password
   is stored hashed (PBKDF2) in `~/.config/hamstack/web-password`; five wrong tries lock that address out for a few minutes. Sessions are
   HttpOnly, Secure, SameSite=Strict cookies; actions and the VNC relay refuse other sites.
+- **Accounts.** That password is the **owner** account: alone at the station, log in with the password and no name. Other people get
+  accounts of their own (`hamstack dashboard user`): a **member** uses the station and changes no settings, an **admin** also changes
+  settings, an **owner** also makes the owner-only changes and opens the console or the whole desktop. Optional **two-factor sign-in**
+  (TOTP, any authenticator app, with recovery codes), and a setting to require it. See [Remote access](docs/remote-access.md) and, for
+  shared stations, [docs/multi-user.md](docs/multi-user.md).
 - **The radio.** WSJT-X, JS8Call and Fldigi use the radio's sound card, so opening one stops the HF modem (Mercury or Data2G) and closing
   it starts the modem again. One radio program at a time. Set the program up for the radio yourself the first time: rig "Hamlib NET
   rigctl", `localhost:4532` (the rig's port in `hamstack rigs`), and the radio's sound card.

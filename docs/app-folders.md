@@ -1,4 +1,4 @@
-# Apps in their own folders (design, not built)
+# Apps in their own folders (install layout built; separate settings folders still a design)
 
 **Goal.** hamstack-managed radio programs keep their settings in a folder hamstack owns, so (1) the person's original
 configuration is never touched, (2) uninstalling hamstack leaves the programs working exactly as before, and (3)

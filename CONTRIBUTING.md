@@ -17,7 +17,8 @@ package managers and systemd. A little care goes a long way, and the checks belo
 
 You need Go (the version in `mise.toml`/`go.mod`), `git`, and [Task](https://taskfile.dev) (`mise use task`, your package manager, or
 `go install github.com/go-task/task/v3/cmd/task@latest`); Task runs the tasks in `Taskfile.yml`, which are plain shell and Go commands you can also run by hand. For the real-systemd tests you also need
-[incus](https://linuxcontainers.org/incus/).
+[incus](https://linuxcontainers.org/incus/), and for the Pop!_OS test VM OpenTofu and Ansible. With [mise](https://mise.jdx.dev),
+`mise install` in the repository gets every one of these tools at the versions in `mise.toml` (incus and git excepted).
 
 ```sh
 git clone https://github.com/ATCUSA/hamstack && cd hamstack

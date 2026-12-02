@@ -22,6 +22,7 @@ import (
 )
 
 const uninstallUsage = `usage: hamstack uninstall [--keep-apps | --remove-apps] [--backup DIR] [--dry-run] [--yes]
+       hamstack uninstall --system [--backup DIR] [--remove-data] [--dry-run] [--yes]
 
 Removes hamstack and undoes the changes it made to this computer: its services, settings, the packages it
 added for itself, the root-owned files it wrote. It asks whether to keep the ham radio programs it installed.
@@ -30,6 +31,8 @@ added for itself, the root-owned files it wrote. It asks whether to keep the ham
   --remove-apps   also remove the ham radio programs hamstack installed
   --backup DIR    first copy the programs' settings and data (and hamstack's config) to DIR, a new or empty
                   folder, to carry on without hamstack or on another computer
+  --system        take out the system install (the hamstack service account) instead of this account's
+  --remove-data   with --system: also remove the account's home (its settings, mailboxes, logs); asked otherwise
   --dry-run       show what would be done, change nothing
 
 Either way the programs' own data (Pat's mailbox and settings, logbooks, contacts) is never deleted.
@@ -450,17 +453,22 @@ func cmdUninstall(args []string) error {
 	dry := fs.Bool("dry-run", false, "show the plan, change nothing")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
 	backup := fs.String("backup", "", "copy settings and data to this new or empty folder first")
+	system := fs.Bool("system", false, "take out the system install (the hamstack service account) instead")
+	removeData := fs.Bool("remove-data", false, "with --system: also remove the account's home, its settings, mailboxes and logs")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *keep && *remove {
 		return fmt.Errorf("choose one of --keep-apps and --remove-apps")
 	}
+	a := &asker{in: bufioStdin(), out: os.Stdout}
+	if *system {
+		return systemUninstall(a, *backup, *removeData, *dry, *yes)
+	}
 	f, err := gatherUninstallFacts()
 	if err != nil {
 		return err
 	}
-	a := &asker{in: bufioStdin(), out: os.Stdout}
 	keepApps := !*remove
 	if !*keep && !*remove && !*yes && isTerminal() && stdinIsTerminal() {
 		fmt.Println("hamstack can remove just itself, or also the ham radio programs it installed for you (Pat, hamlib, WSJT-X and so on).")

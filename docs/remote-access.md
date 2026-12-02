@@ -28,6 +28,21 @@ New setups use a generated self-signed certificate unless a certificate and key 
   - turning off "Pat's page through the dashboard" or "Data2G's page through the dashboard" (the page would leave
     the dashboard's login for the station's own access).
 
+### A system install, for a computer several people use
+
+    sudo true && hamstack setup --system winlink      # as an admin with sudo; then the usual guided setup
+    sudo -u hamstack /var/lib/hamstack/.local/bin/hamstack status
+    hamstack uninstall --system [--backup DIR] [--remove-data]
+
+The station then belongs to the computer, not to whoever installed it: a `hamstack` service account (no login
+shell, home `/var/lib/hamstack`, in the serial and audio groups) runs it, and its services start at boot with nobody
+logged in. Everyone uses it through the dashboard's accounts. Setup shows every root command first, refuses while
+another account's hamstack is running, and gives the account a sudo rule only for its own system updates, reboot
+and shut down (the one `hamstack system allow` writes); for setup itself it gets a temporary rule to install
+programs, removed when setup ends. Not part of a system install: whole-desktop sharing and desktop menu entries,
+which need someone's own login. Not yet: installing programs from the dashboard as the service account (from the
+station computer, run setup or install as above).
+
 ### Accounts and two-factor sign-in
 
 The dashboard password is the **owner** account. On a station with one person nothing changes: leave the name empty

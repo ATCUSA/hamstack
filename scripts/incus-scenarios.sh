@@ -774,6 +774,32 @@ sc_relay() {
   rm -f "$jar" "$mjar"
 }
 
+# The system install (docs/multi-user.md): the station run by a "hamstack" service account, with nobody logged in.
+sc_system() {
+  need_programs; reset
+  hamstack setup winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-sys-own.log 2>&1
+  wait_active rigctld 20 || true
+  fails "it refuses while this account's own hamstack runs" bash -c "hamstack setup --system winlink --yes </dev/null"
+  reset
+  # Not --skip-install: the account installs its own programs, through the setup-only sudo rule.
+  hamstack setup --system winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups </dev/null >/tmp/hamstack-sys.log 2>&1
+  eq "setup --system exits 0" "$?" 0
+  check "the hamstack account exists" id hamstack
+  expect_out "it has no login shell" "nologin" getent passwd hamstack
+  expect_out "its services start at boot" "Linger=yes" loginctl show-user hamstack -p Linger
+  local u; u=$(id -u hamstack)
+  local i; for i in $(seq 1 30); do sudo runuser -u hamstack -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active -q hamstack-rigctld@dummy.service && break; sleep 1; done
+  eq "rig control runs as hamstack" "$(sudo runuser -u hamstack -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active hamstack-rigctld@dummy.service)" active
+  check "it runs from its own copy of hamstack" sudo test -x /var/lib/hamstack/.local/bin/hamstack
+  fails "the setup-only sudo rule is gone" sudo test -e /etc/sudoers.d/hamstack-setup
+  check "its update-and-restart rule stays" sudo test -e /etc/sudoers.d/hamstack-system-hamstack
+  hamstack uninstall --system --remove-data --yes </dev/null >/tmp/hamstack-sys-un.log 2>&1
+  eq "uninstall --system exits 0" "$?" 0
+  fails "the account is gone" id hamstack
+  fails "its home is gone" sudo test -e /var/lib/hamstack
+  fails "its rules are gone" sudo test -e /etc/sudoers.d/hamstack-system-hamstack
+}
+
 # ---------------------------------------------------------------------------------------------------------
 
 ALL="install setup multirig sites migrate direwolf doctor groups linger patsync gps ax25 network relay apps tui modemswitch txguard sudo"

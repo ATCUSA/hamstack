@@ -149,7 +149,11 @@ What it shows, seam by seam:
    screens closing on handover, the locks bar on every page, and the audit log; grants, groups and the audit log
    are managed and read in Settings, Accounts. Locks apply to rigs; Pat's page takes the locks of every rig it can
    connect through.
-4. **System install:** `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
+4. **System install** (slice 1 built 2026-12-01, owner's choices: a service account, narrow sudo rules, and
+   `sudo -u hamstack` for the local command line; `hamstack setup --system winlink ...` and
+   `hamstack uninstall --system`; container scenario `system` passes on Debian and Fedora; Arch blocked that day by a
+   package mirror. Next: package installs from the dashboard for the service account, through a root-owned helper
+   that checks package names, since a sudo rule allowing the package manager with any arguments would allow anything): `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
    socket for linked Linux users, and moving a user install into it.
 5. **Pat compose-only:** Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow
    reading and composing and refuse the calls that connect. Which calls those are has to be checked against Pat's API.

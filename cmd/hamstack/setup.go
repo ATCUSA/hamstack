@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,10 @@ func (a *asker) confirm(q string, def bool) bool { return install.Confirm(a.in, 
 var idUnsafe = regexp.MustCompile(`[^a-z0-9_-]+`)
 
 func cmdSetup(args []string) error {
+	if slices.Contains(args, "--system") {
+		rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--system" })
+		return systemSetup(rest, slices.Contains(rest, "--dry-run"), slices.Contains(rest, "--yes"))
+	}
 	if len(args) == 0 || args[0] != "winlink" {
 		return fmt.Errorf("usage: hamstack setup winlink [--radio ID] [--callsign CALL] [--station ID] [--ui on|off] [--skip-install] [--yes] [--dry-run]")
 	}

@@ -42,8 +42,9 @@ func RagtimePlan(ctx context.Context, e Env) ([]Step, error) {
 	}
 	version := strings.TrimPrefix(tag, "v")
 	dest, link := e.AppDir(Ragtime), filepath.Join(e.prefix(), "bin", Ragtime)
+	icon := filepath.Join(e.prefix(), "share", "pixmaps", "ragtime.png") // where desktops look for an icon by name
 	return []Step{{
-		Track: TrackPaths(Ragtime, dest, link),
+		Track: TrackPaths(Ragtime, dest, link, icon),
 		Desc: fmt.Sprintf("Download Ragtime %s (%s, needs glibc 2.39 or newer), verify sha256 %s…, unpack it to %s and link %s",
 			version, asset.Name, asset.SHA256[:12], dest, link),
 		Do: func() error {
@@ -86,6 +87,11 @@ func RagtimePlan(ctx context.Context, e Env) ([]Step, error) {
 			_ = os.RemoveAll(old)
 			if err := linkBin(filepath.Join(dest, "AppRun"), link); err != nil {
 				return err
+			}
+			if _, err := os.Stat(filepath.Join(dest, "ragtime.png")); err == nil {
+				if fi, err := os.Lstat(icon); err != nil || fi.Mode()&os.ModeSymlink != 0 { // never someone else's file
+					_ = linkBin(filepath.Join(dest, "ragtime.png"), icon)
+				}
 			}
 			fmt.Printf("installed: %s (launcher: %s)\n", dest, link)
 			return versions.RecordAt(e.Home, Ragtime, version)

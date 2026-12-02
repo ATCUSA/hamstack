@@ -135,7 +135,16 @@ func writeEntry(url string, e *cacheEntry) {
 
 func limitFile() string { return cachePath("rate-limit") }
 
-func limitedUntil() time.Time {
+// limitState is when GitHub said to try again, and whether that limit was reached with a token. A limit reached
+// without one (60 an hour for the whole address) must not hold back a token added afterwards, which has its own.
+type limitState struct {
+	Until     time.Time `json:"until"`
+	WithToken bool      `json:"withToken,omitempty"`
+}
+
+// limitedUntil is when GitHub said to try again, for a request made with a token or without (withToken); the zero
+// time when nothing holds it back.
+func limitedUntil(withToken bool) time.Time {
 	p := limitFile()
 	if p == "" {
 		return time.Time{}
@@ -144,14 +153,23 @@ func limitedUntil() time.Time {
 	if err != nil {
 		return time.Time{}
 	}
-	var t time.Time
-	_ = json.Unmarshal(b, &t)
-	return t
+	var st limitState
+	if json.Unmarshal(b, &st) != nil {
+		var t time.Time // the older file: a bare time, reached without a token
+		if json.Unmarshal(b, &t) != nil {
+			return time.Time{}
+		}
+		st = limitState{Until: t}
+	}
+	if withToken && !st.WithToken {
+		return time.Time{}
+	}
+	return st.Until
 }
 
-func setLimitedUntil(t time.Time) {
+func setLimitedUntil(t time.Time, withToken bool) {
 	if p := limitFile(); p != "" && os.MkdirAll(filepath.Dir(p), 0o700) == nil {
-		b, _ := json.Marshal(t)
+		b, _ := json.Marshal(limitState{Until: t, WithToken: withToken})
 		_ = os.WriteFile(p, b, 0o600)
 	}
 }
@@ -188,7 +206,7 @@ func githubGet(ctx context.Context, url string) ([]byte, error) {
 		return answer(entry)
 	}
 	tok := token()
-	if until := limitedUntil(); until.After(now()) {
+	if until := limitedUntil(tok != ""); until.After(now()) {
 		if entry != nil && !fresh { // a fresh lookup says why it failed rather than give an old answer
 			return answer(entry) // better a day-old answer than none while GitHub says wait
 		}
@@ -230,7 +248,7 @@ func githubGet(ctx context.Context, url string) ([]byte, error) {
 		return answer(e)
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden && limitReached(resp, body):
 		until := limitReset(resp)
-		setLimitedUntil(until)
+		setLimitedUntil(until, tok != "")
 		if entry != nil && !fresh {
 			return answer(entry)
 		}

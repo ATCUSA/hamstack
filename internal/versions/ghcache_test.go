@@ -242,3 +242,20 @@ func TestAFreshLookupNeverFallsBackToTheCache(t *testing.T) {
 		t.Errorf("an ordinary lookup still gets the remembered answer while limited: %q %v", tag, err)
 	}
 }
+
+// A limit reached without a token does not hold back a token added afterwards: it has a limit of its own.
+func TestATokenAddedAfterTheAnonymousLimitIsUsed(t *testing.T) {
+	g := newStub(t)
+	g.limited.Store(true)
+	if _, _, err := ReleaseAssets(context.Background(), "o/r"); err == nil || !IsRateLimit(err) {
+		t.Fatalf("anonymous and limited: %v", err)
+	}
+	g.limited.Store(false)
+	if _, _, err := ReleaseAssets(context.Background(), "o/r"); err == nil {
+		t.Fatal("still anonymous: the remembered limit holds (the request is not even sent)")
+	}
+	t.Setenv("GITHUB_TOKEN", "test-token")
+	if tag, _, err := ReleaseAssets(context.Background(), "o/r"); err != nil || tag != "v1.2.0" {
+		t.Errorf("with a token the remembered anonymous limit is not in the way: %q %v", tag, err)
+	}
+}

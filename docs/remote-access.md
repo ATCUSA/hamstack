@@ -69,9 +69,10 @@ change sets the owner account's password; other accounts change theirs with `ham
 dashboard (rig control, a radio program's screen, the rig's services or modem pages) holds it; anyone else is told
 who has it and can **Request access** from the bar under the page header. The holder sees the request on every page
 and can hand it over or decline with a reason. With no answer within the request time (Settings, "Radio request
-time", 5 minutes by default) the radio is handed over and the holder is logged out. A handover waits while the radio
-is transmitting (up to 2 minutes, then goes ahead without unkeying: hamstack unkeys only what it keyed). Logging out,
-or Release, frees the radio; an admin or owner can release anyone's after typing their own password. An open screen
+time", 5 minutes by default) the radio is handed over and the holder is logged out. Every handover (accepted, unanswered,
+or because the holder released it or logged out with a request waiting) waits while the radio is transmitting, the
+holder keeping it meanwhile, for up to 2 minutes; then it goes ahead without unkeying (hamstack unkeys only what it
+keyed). With nobody waiting, logging out or Release frees the radio; an admin or owner can release anyone's after typing their own password. An open screen
 on that radio closes when it changes hands. Locks hold for the dashboard only: the terminal interface and the
 command line on the radio computer itself are not held by them.
 

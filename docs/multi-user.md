@@ -125,7 +125,8 @@ read it in the dashboard. Station logs for served agencies often need exactly th
    rig taken by the first operating action, requests with accept/decline and a settable time-out that hands over
    and logs the holder out, handover held while transmitting, admin release, locks kept across restarts, open
    screens closing on handover, the locks bar on every page, and the audit log (read through `/api/audit`; a page
-   for it is still to come). Locks apply to rigs; a station's Pat page has none yet.
+   for it is still to come). Locks apply to rigs; Pat's page takes the locks of every rig it can connect
+   through.
 4. **System install:** `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
    socket for linked Linux users, and moving a user install into it.
 5. **Pat compose-only:** Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow

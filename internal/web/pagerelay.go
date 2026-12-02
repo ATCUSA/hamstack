@@ -133,7 +133,7 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			// Through the dashboard's own relay, so the socket closes when the login ends.
 			still := func() bool {
 				a := s.accountOf(r)
-				return s.allowed(pageRule, r, a) == nil && s.takeLocks(a, lockRigs) == nil && samePage()
+				return s.allowed(pageRule, r, a) == nil && s.holdsAll(a, lockRigs) && samePage() // never takes a rig back
 			}
 			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutCookie(r.Header.Get("Cookie"), cookieName))
 			return

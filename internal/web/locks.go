@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -109,14 +110,16 @@ func (s *Server) sweepLocksLocked() {
 		}
 		rq := l.Request
 		if !s.hasLogin(l.Holder) { // nobody left to answer or to operate it
-			if rq != nil {
-				s.handOverLocked(id, l, "lock.handover", "its holder has no login left")
-			} else {
+			if rq == nil {
 				delete(s.locks, id)
 				s.audit(l.Holder, "", "lock.release", id+" (no login left)")
+				changed = true
+				continue
 			}
-			changed = true
-			continue
+			if !rq.Accepted { // as good as accepted; it still waits while the rig transmits
+				rq.Accepted, rq.AcceptedAt = true, now
+				changed = true
+			}
 		}
 		if rq == nil || !rq.Accepted && now.Before(rq.Deadline) {
 			continue
@@ -213,13 +216,17 @@ func (s *Server) lockAction(a Account, id, action string, accept bool, message s
 		if l == nil || l.Holder != a.Name {
 			return "", fmt.Errorf("you do not hold %s", id)
 		}
+		if l.Request != nil { // someone was waiting: it is theirs, once the rig is not transmitting
+			l.Request.Accepted, l.Request.AcceptedAt = true, time.Now()
+			s.audit(a.Name, "", "lock.release", id+" (to "+l.Request.By+", who asked)")
+			if !s.transmitting(id) {
+				s.handOverLocked(id, l, "lock.handover", "released")
+				return id + " is released, and handed to " + l.Request.By + ", who asked for it.", nil
+			}
+			return id + " goes to " + l.Request.By + ", who asked for it, as soon as it stops transmitting.", nil
+		}
 		delete(s.locks, id)
 		s.audit(a.Name, "", "lock.release", id)
-		if l.Request != nil { // someone was waiting: it is theirs now
-			s.locks[id] = &radioLock{Holder: l.Request.By, Since: time.Now()}
-			s.audit(l.Request.By, "", "lock.handover", id+" from "+a.Name+" (released)")
-			return id + " is released, and handed to " + l.Request.By + ", who asked for it.", nil
-		}
 		return id + " is released.", nil
 	case "request":
 		if l == nil {
@@ -286,7 +293,11 @@ func (s *Server) locksFor(a Account) []lockView {
 	s.sweepLocksLocked()
 	var out []lockView
 	for id, l := range s.locks {
-		v := lockView{Rig: id, Holder: l.Holder, Since: l.Since, Mine: l.Holder == a.Name, Request: l.Request}
+		v := lockView{Rig: id, Holder: l.Holder, Since: l.Since, Mine: l.Holder == a.Name}
+		if l.Request != nil { // a copy: the response is written after the lock is let go
+			rq := *l.Request
+			v.Request = &rq
+		}
 		for _, n := range l.Notes {
 			if n.To == a.Name {
 				v.Declined = append(v.Declined, n.Text)
@@ -339,6 +350,13 @@ func (s *Server) audit(who, ip, event, detail string) {
 	if err := os.MkdirAll(filepath.Dir(s.opt.AuditFile), 0o755); err != nil {
 		return
 	}
+	// One writer at a time, the command line's included: two rotating at once would lose the older lines.
+	if lf, err := os.OpenFile(s.opt.AuditFile+".lock", os.O_CREATE|os.O_RDWR, 0o600); err == nil {
+		defer lf.Close()
+		if syscall.Flock(int(lf.Fd()), syscall.LOCK_EX) == nil {
+			defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+		}
+	}
 	if fi, err := os.Stat(s.opt.AuditFile); err == nil && fi.Size() > auditMax {
 		_ = os.Rename(s.opt.AuditFile, s.opt.AuditFile+".1")
 	}
@@ -368,4 +386,17 @@ const auditMax = 1 << 20
 // AppendAudit adds a line to an audit log from outside the dashboard (the command line's account and grant changes).
 func AppendAudit(file, who, event, detail string) {
 	(&Server{opt: Options{AuditFile: file, Logf: func(string, ...any) {}}}).audit(who, "", event, detail)
+}
+
+// holdsAll reports whether an account holds every rig among profiles already (it takes none).
+func (s *Server) holdsAll(a Account, profiles []string) bool {
+	s.lockMu.Lock()
+	defer s.lockMu.Unlock()
+	s.sweepLocksLocked()
+	for _, id := range rigsOf(profiles) {
+		if l := s.locks[id]; l == nil || l.Holder != a.Name {
+			return false
+		}
+	}
+	return true
 }

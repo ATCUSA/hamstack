@@ -89,7 +89,7 @@ func (s *Server) accountsPost(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "dashboard-password-rejected", "error": msg})
 		return
 	}
-	result, err := s.accountAction(me, req)
+	result, target, err := s.accountAction(me, req)
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, errNotAllowed) {
@@ -99,7 +99,7 @@ func (s *Server) accountsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.opt.Logf("dashboard: %s: accounts %s %s", me.Name, req.Action, req.Name)
-	s.audit(me.Name, clientIP(r), "accounts."+req.Action, req.Name)
+	s.audit(me.Name, clientIP(r), "accounts."+req.Action, target)
 	_ = json.NewEncoder(w).Encode(map[string]any{"result": result})
 }
 
@@ -107,7 +107,23 @@ var errNotAllowed = errors.New("not allowed")
 
 func notAllowed(why string) error { return fmt.Errorf("%w: %s", errNotAllowed, why) }
 
-func (s *Server) accountAction(me Account, req accountRequest) (any, error) {
+// accountAction does one change and says which account (or group, or grant) it changed, for the audit log.
+func (s *Server) accountAction(me Account, req accountRequest) (any, string, error) {
+	res, err := s.accountChange(me, req)
+	name := strings.ToLower(strings.TrimSpace(req.Name))
+	target := name
+	switch req.Action {
+	case "2fa-begin", "2fa-confirm":
+		target = me.Name // these only ever change one's own account
+	case "password", "2fa-off":
+		if name == "" {
+			target = me.Name
+		}
+	}
+	return res, target, err
+}
+
+func (s *Server) accountChange(me Account, req accountRequest) (any, error) {
 	pwf := s.opt.PasswordFile
 	name := strings.ToLower(strings.TrimSpace(req.Name))
 	target := func() (Account, error) {

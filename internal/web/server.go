@@ -798,6 +798,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			goto done
 		case acct.TOTP != "" && !s.secondFactor(acct, code):
 			view.NeedCode, view.Error = true, "That code is not right, or was already used. Type the password and a new code."
+			s.audit(name, ip, "login.failed", "wrong or used two-factor code")
 		case acct.TOTP == "" && s.opt.RequireTwoFactor != nil && s.opt.RequireTwoFactor() && !s.ownerWithBrokenAccounts(acct):
 			view.Error = "This station requires two-factor sign-in, and the " + acct.Name + " account has not set it up. On the radio computer, run: hamstack dashboard user 2fa " + acct.Name
 			s.unreserve(ip)

@@ -210,7 +210,7 @@ async function lockPost(rig, verb, body) {
 async function drawLocks() {
   const box = $("radio-locks"); if (!box) return;
   let st; try { const r = await fetch("/api/locks", {cache: "no-store"}); if (!r.ok) return; st = await r.json(); } catch (e) { return; }
-  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // someone is typing a reply
+  if (box.contains(document.activeElement)) return; // someone is typing a reply or on a button: redraw next time
   box.replaceChildren();
   if (!st.shared) return; // one account: nobody to share the radio with
   const act = (rig, verb, body) => async () => { try { const m = await lockPost(rig, verb, body); if (m) toast(m); } catch (e) { if (e.message) toast(e.message, true); } drawLocks(); };

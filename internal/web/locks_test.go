@@ -188,3 +188,44 @@ func TestLocksSurviveARestart(t *testing.T) {
 		t.Errorf("after a restart: %+v", l)
 	}
 }
+
+// Releasing a rig that someone asked for, mid-transmission, hands it over only once the transmission ends.
+func TestAReleaseWaitsForTheTransmissionToEnd(t *testing.T) {
+	_, ts, ptt := lockSetup(t, Options{})
+	club, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	eoc, _ := loginAs(t, ts, "k0eoc", "k0eoc-pass")
+	lockPost(t, ts, club, "/api/rig/hf/set", "{}")
+	lockPost(t, ts, eoc, "/api/locks/hf/request", "")
+	ptt.Store(true)
+	lockPost(t, ts, club, "/api/locks/hf/release", "")
+	if h := holderOf(t, ts, eoc); h != "k0club" {
+		t.Errorf("not handed over mid-transmission: %q", h)
+	}
+	ptt.Store(false)
+	if h := holderOf(t, ts, eoc); h != "k0eoc" {
+		t.Errorf("handed over once it stopped: %q", h)
+	}
+}
+
+// A page's open socket never takes back a rig: after an admin releases it, the socket closes rather than re-locking.
+func TestHoldsAllTakesNothing(t *testing.T) {
+	s, ts, _ := lockSetup(t, Options{})
+	club, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	lockPost(t, ts, club, "/api/rig/hf/set", "{}")
+	a := Account{Name: "k0club", Level: Member}
+	if !s.holdsAll(a, []string{"rig:hf"}) {
+		t.Fatal("it holds hf")
+	}
+	s.lockMu.Lock()
+	delete(s.locks, "hf")
+	s.lockMu.Unlock()
+	if s.holdsAll(a, []string{"rig:hf"}) {
+		t.Error("released: it no longer holds hf")
+	}
+	s.lockMu.Lock()
+	l := s.locks["hf"]
+	s.lockMu.Unlock()
+	if l != nil {
+		t.Error("checking took the rig back")
+	}
+}

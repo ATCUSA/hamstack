@@ -131,6 +131,9 @@ func cmdInstall(args []string) error {
 		return err
 	}
 	if err := install.Run(steps, install.Options{DryRun: *dry, Yes: *yes, Notice: notice}); err != nil {
+		if hints := installHints(install.HostEnv(), requested, src); hints != "" && err.Error() != "cancelled" {
+			return fmt.Errorf("%w\n\nOther ways to get it:\n%s", err, hints)
+		}
 		return err
 	}
 	if !*dry {
@@ -343,4 +346,33 @@ func installedConflict(name string) string {
 		}
 	}
 	return ""
+}
+
+// installHints are other ways to get the programs asked for, after an install failed: building from source when the
+// package way failed, the distribution's package when a build failed, or a packaged program that provides the same
+// thing (WSJT-X for WSJT-X Improved).
+func installHints(env install.Env, names []string, fromSource map[string]bool) string {
+	var b strings.Builder
+	for _, n := range names {
+		p, ok := catalog.ByName(n)
+		if !ok {
+			continue
+		}
+		packaged := len(env.DistroPackages(p)) > 0
+		built := fromSource[n] || !packaged // a program with no package here was being built
+		if !built && canBuildFromSource(n) {
+			fmt.Fprintf(&b, "  hamstack install %s --from-source    (builds the newest release instead of the package)\n", n)
+		}
+		if built && fromSource[n] && packaged {
+			fmt.Fprintf(&b, "  hamstack install %s    (your distribution's package, no build)\n", n)
+		}
+		if built {
+			for _, alt := range p.Conflicts {
+				if ap, ok := catalog.ByName(alt); ok && len(env.DistroPackages(ap)) > 0 {
+					fmt.Fprintf(&b, "  hamstack install %s    (%s, packaged by your distribution, provides the same program)\n", alt, ap.Desc)
+				}
+			}
+		}
+	}
+	return b.String()
 }

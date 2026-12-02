@@ -18,7 +18,9 @@
 Kept up to date as we go: what is not working right, what needs verifying, what to improve, and what is planned. Newest
 decisions at the top of each section. Mark done with a date; do not delete history.
 
-## Release of the current version (v0.3.1 tagged and released 2026-12-01 from main at 34b1027: self-update fix, Debian-derivative and Arch install fixes, app folders, dashboard accounts with two-factor, grants, radio locks and the audit log; the `batch` branch holds what comes next)
+## Release of the current version (v0.3.2 tagged and released 2026-12-01 from main at 8722cae: the token-after-limit fix, Pat's settings admin-only, two-path first run, Ragtime, grants and audit log in the dashboard, compose grants, status screen, system install)
+
+Earlier: v0.3.1 tagged and released 2026-12-01 from main at 34b1027: self-update fix, Debian-derivative and Arch install fixes, app folders, dashboard accounts with two-factor, grants, radio locks and the audit log; the `batch` branch holds what comes next)
 
 Earlier: v0.3.0 tagged and released 2026-11-26 from `release/v0.3.0-prep`, main fast-forwarded to it.
 After the release: updating the Pi with `hamstack updates self` installed v0.2.0 over its newer build (a cached "latest" from before v0.3.0, and no check against going back); rolled back at once, then updated to v0.3.0 (checksum matches the release). Fixed on the branch after v0.3.0 (29391fa): self-update always asks GitHub again and never installs an older release. v0.3.0's own self-update still has the bug, so a v0.3.1 with the fix is suggested.

@@ -513,11 +513,8 @@ func webServe() error {
 		Addr: net.JoinHostPort(config.BindHost(cfg.NetworkAccess("web", cfg.Web.EffectiveAccess()), netinfo.LANAddrs()), strconv.Itoa(cfg.Web.ListenPort())), CertFile: cert, KeyFile: key, PasswordFile: pwf, SessionFile: filepath.Join(filepath.Dir(pwf), "web-sessions"), NoVNCDir: noVNCDir(), NoVNCPath: noVNCDir,
 		RequireTwoFactor: requireTwoFactor(cfg.Web.TwoFactor),
 		LockFile:         filepath.Join(filepath.Dir(pwf), "web-locks"),
-		PublicStatus: func() bool {
-			c, err := config.Load()
-			return err != nil || c.Web == nil || config.On(c.Web.StatusPage, true) // a config it cannot read changes nothing
-		},
-		AuditFile: filepath.Join(filepath.Dir(pwf), "audit.log"),
+		PublicStatus:     lastSetting(cfg.Web.StatusPage != nil && *cfg.Web.StatusPage, func(c config.Config) bool { return c.Web != nil && config.On(c.Web.StatusPage, false) }),
+		AuditFile:        filepath.Join(filepath.Dir(pwf), "audit.log"),
 		LockRequestTime: func() time.Duration {
 			if c, err := config.Load(); err == nil && c.Web != nil && c.Web.RequestMinutes > 0 {
 				return time.Duration(c.Web.RequestMinutes) * time.Minute
@@ -939,11 +936,17 @@ func desktopWanted(want bool, capability func() (string, string)) (bool, string)
 // requireTwoFactor reads the "two-factor sign-in required" setting at each login. When the config cannot be read (a
 // half-written or removed file) it keeps the last value it read, so a broken file never turns the requirement off.
 func requireTwoFactor(start bool) func() bool {
+	return lastSetting(start, func(c config.Config) bool { return c.Web != nil && c.Web.TwoFactor })
+}
+
+// lastSetting reads a setting from the config each time it is asked, keeping the last value it read while the config
+// cannot be read, so a broken file changes nothing either way.
+func lastSetting(start bool, read func(config.Config) bool) func() bool {
 	var last atomic.Bool
 	last.Store(start)
 	return func() bool {
 		if c, err := config.Load(); err == nil {
-			last.Store(c.Web != nil && c.Web.TwoFactor)
+			last.Store(read(c))
 		}
 		return last.Load()
 	}

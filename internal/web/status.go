@@ -9,7 +9,7 @@ import (
 
 // The status screen (docs/multi-user.md): what the station is doing, for anyone who can reach the dashboard, with no
 // login. Frequencies, modes, who is operating each radio and whether it is transmitting, and the services' state;
-// never mail, settings, logs or anything that changes something. It can be turned off (Settings).
+// never mail, settings, logs, account names or anything that changes something. Off unless turned on (Settings).
 
 type statusRig struct {
 	ID           string `json:"id"`
@@ -18,7 +18,7 @@ type statusRig struct {
 	Freq         int64  `json:"freq,omitempty"`
 	Mode         string `json:"mode,omitempty"`
 	Transmitting bool   `json:"transmitting"`
-	Operator     string `json:"operator,omitempty"` // the dashboard account holding it
+	InUse        bool   `json:"inUse"` // a dashboard account holds it (who is not shown: names are not for people who have not logged in)
 }
 
 type statusService struct {
@@ -43,7 +43,7 @@ var statusCache struct {
 	at time.Time
 }
 
-func (s *Server) statusOn() bool { return s.opt.PublicStatus == nil || s.opt.PublicStatus() }
+func (s *Server) statusOn() bool { return s.opt.PublicStatus != nil && s.opt.PublicStatus() }
 
 func (s *Server) statusData() statusView {
 	statusCache.Lock()
@@ -65,7 +65,7 @@ func (s *Server) statusData() statusView {
 	s.lockMu.Unlock()
 	if rc, ok := s.rigs(); ok {
 		for _, r := range rc.RigStates() {
-			v.Rigs = append(v.Rigs, statusRig{ID: r.ID, Name: r.Name, Online: r.Online, Freq: r.Freq, Mode: r.Mode, Transmitting: r.PTT, Operator: holders[r.ID]})
+			v.Rigs = append(v.Rigs, statusRig{ID: r.ID, Name: r.Name, Online: r.Online, Freq: r.Freq, Mode: r.Mode, Transmitting: r.PTT, InUse: holders[r.ID] != ""})
 		}
 	}
 	statusCache.v, statusCache.at = v, time.Now()

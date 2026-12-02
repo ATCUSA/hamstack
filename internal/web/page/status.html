@@ -30,7 +30,7 @@ async function draw() {
     el("h3", {textContent: r.name || r.id}),
     el("div", {className: r.online ? "" : "muted", textContent: r.online ? mhz(r.freq) + (r.mode ? " · " + r.mode : "") : "no radio control"}),
     r.transmitting ? el("div", {className: "warn", textContent: "Transmitting"}) : null,
-    el("div", {className: "muted", textContent: r.operator ? "Operated by " + r.operator : "Free"}))));
+    el("div", {className: "muted", textContent: r.inUse ? "In use" : "Free"}))));
   $("services").replaceChildren(...(v.services || []).map(s => el("tr", {}, el("td", {textContent: s.what || s.name}), el("td", {className: s.state === "running" ? "ok" : "muted", textContent: s.state}))));
   $("at").textContent = "As of " + new Date(v.at).toLocaleTimeString();
 }

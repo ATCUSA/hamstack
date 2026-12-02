@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -143,6 +144,23 @@ func (c *Config) Set(key, value string) error {
 		default:
 			return fmt.Errorf("pat-page is on or off")
 		}
+	case "status-page", "status_page", "request-minutes", "request_minutes":
+		if c.Web == nil {
+			return fmt.Errorf("the dashboard is not set up: hamstack dashboard on")
+		}
+		if strings.HasPrefix(key, "request") {
+			n, err := strconv.Atoi(strings.TrimSpace(value))
+			if err != nil || n < 1 || n > 120 {
+				return fmt.Errorf("request-minutes is a number of minutes from 1 to 120")
+			}
+			c.Web.RequestMinutes = n
+			return nil
+		}
+		on, err := onOff(value)
+		if err != nil {
+			return fmt.Errorf("status-page is on or off")
+		}
+		c.Web.StatusPage = Set(on)
 	case "data2g-page", "data2g_page":
 		switch strings.ToLower(value) {
 		case "on", "true", "yes", "1":
@@ -172,7 +190,7 @@ func (c *Config) Set(key, value string) error {
 			return fmt.Errorf("ui must be on or off")
 		}
 	default:
-		return fmt.Errorf("unknown key %q (profile, ui, grid, data2g-page, app-setup, launchers)", key)
+		return fmt.Errorf("unknown key %q (profile, ui, grid, data2g-page, app-setup, launchers, status-page, request-minutes)", key)
 	}
 	return nil
 }

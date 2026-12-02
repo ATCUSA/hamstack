@@ -9,7 +9,7 @@ import (
 )
 
 func TestTheStatusScreenNeedsNoLoginAndShowsNothingPrivate(t *testing.T) {
-	s, ts, _ := lockSetup(t, Options{})
+	s, ts, _ := lockSetup(t, Options{PublicStatus: func() bool { return true }})
 	statusCache.Lock()
 	statusCache.at = time.Time{}
 	statusCache.Unlock()
@@ -25,11 +25,11 @@ func TestTheStatusScreenNeedsNoLoginAndShowsNothingPrivate(t *testing.T) {
 	var v statusView
 	_ = json.NewDecoder(r.Body).Decode(&v)
 	r.Body.Close()
-	if len(v.Rigs) != 1 || v.Rigs[0].Operator != "k0club" {
-		t.Errorf("who operates each radio: %+v", v)
+	if len(v.Rigs) != 1 || !v.Rigs[0].InUse {
+		t.Errorf("whether each radio is in use: %+v", v)
 	}
 	b, _ := json.Marshal(v)
-	for _, secret := range []string{"pass", "totp", "hash", "grant"} {
+	for _, secret := range []string{"pass", "totp", "hash", "grant", "k0club"} { // no account names either
 		if strings.Contains(strings.ToLower(string(b)), secret) {
 			t.Errorf("the status shows %q: %s", secret, b)
 		}

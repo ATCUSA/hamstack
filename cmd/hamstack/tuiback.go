@@ -747,7 +747,7 @@ func (backend) Settings() []tui.Setting {
 		if mins <= 0 {
 			mins = 5
 		}
-		out = append(out, tui.Setting{Key: "status-page", Label: "Status screen without login", Value: onOff(config.On(cfg.Web.StatusPage, true)), Kind: tui.SettingToggle,
+		out = append(out, tui.Setting{Key: "status-page", Label: "Status screen without login", Value: onOff(config.On(cfg.Web.StatusPage, false)), Kind: tui.SettingToggle,
 			Hint: "https://HOST/status: frequencies, modes, who operates each radio and the services, read only, for anyone who can reach the dashboard (Network decides who that is); no mail, settings or logs"})
 		out = append(out, tui.Setting{Key: "request-minutes", Label: "Radio request time (minutes)", Value: strconv.Itoa(mins), Kind: tui.SettingText,
 			Hint: "how long the dashboard account operating a radio has to answer someone's request for it; with no answer the radio is handed over and that account logged out"})
@@ -1020,7 +1020,7 @@ func (backend) SetSetting(key, value string) (string, error) {
 			if c.Web == nil {
 				return "", fmt.Errorf("the dashboard is not set up")
 			}
-			on := !config.On(c.Web.StatusPage, true)
+			on := !config.On(c.Web.StatusPage, false)
 			if value == "on" || value == "off" {
 				on = value == "on"
 			}

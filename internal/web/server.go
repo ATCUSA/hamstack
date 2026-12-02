@@ -133,7 +133,7 @@ type Options struct {
 	LockFile         string               // where radio locks are kept across a restart; empty keeps them in memory
 	AuditFile        string               // the audit log (logins, locks, account changes); empty keeps none
 	LockRequestTime  func() time.Duration // how long a holder has to answer a request; 0 or nil is 5 minutes
-	PublicStatus     func() bool          // whether the status screen (no login) is shown; nil is yes
+	PublicStatus     func() bool          // whether the status screen (no login) is shown; nil is no
 	Logf             func(format string, args ...any)
 }
 

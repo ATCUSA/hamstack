@@ -24,7 +24,7 @@ type WebSettings struct {
 	// (and the holder logged out); 0 means 5 (docs/multi-user.md).
 	RequestMinutes int `json:"request_minutes,omitempty"`
 	// StatusPage shows the read-only status screen (frequencies, modes, who operates each radio, services) to anyone
-	// who can reach the dashboard, with no login. Unset: on (owner's decision 2026-12-01).
+	// who can reach the dashboard, with no login. Unset: off (it shows the station to people who have not logged in).
 	StatusPage *bool  `json:"status_page,omitempty"`
 	Access     string `json:"access,omitempty"`
 	Port       int    `json:"port,omitempty"` // 0 means WebPort

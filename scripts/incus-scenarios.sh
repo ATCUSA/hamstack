@@ -41,7 +41,11 @@ hamlib_minor() { rigctld --version 2>/dev/null | sed -n 's/.*Hamlib \([0-9]*\.[0
 # reset puts hamstack back to nothing: no units, no config, no state.
 reset() {
   hamstack units remove >/dev/null 2>&1
+  local tok; tok=$(mktemp)
+  [ -s "$HOME/.config/hamstack/github-token" ] && cp -p "$HOME/.config/hamstack/github-token" "$tok"
   rm -rf "$HOME/.config/hamstack" "$HOME/.local/state/hamstack"
+  if [ -s "$tok" ]; then mkdir -p "$HOME/.config/hamstack" && install -m 0600 "$tok" "$HOME/.config/hamstack/github-token"; fi # kept: GitHub's limit
+  rm -f "$tok"
   rm -f "$HOME/.config/systemd/user/hamstack-"*.service
   systemctl --user daemon-reload 2>/dev/null
   systemctl --user reset-failed 2>/dev/null
@@ -785,6 +789,8 @@ sc_system() {
   expect_out "it refuses while this account's own hamstack runs" "hamstack is running for $(id -un)" bash -c "hamstack setup --system winlink --yes </dev/null"
   reset
   local before; before=$(sudo ls /etc/sudoers.d /etc/sysctl.d; sysctl -n net.ipv4.ip_unprivileged_port_start)
+  # The account looks releases up too: give it the same GitHub token, if there is one (a file, mode 0600).
+  [ -s "$HOME/.config/hamstack/github-token" ] && sudo install -D -m 0600 "$HOME/.config/hamstack/github-token" /var/lib/hamstack/.config/hamstack/github-token
   # Not --skip-install: the account installs its own programs, through its root helper (names checked).
   hamstack setup --system winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups </dev/null >/tmp/hamstack-sys.log 2>&1
   eq "setup --system exits 0" "$?" 0

@@ -126,6 +126,13 @@ push_files() {
   fi
   incus file push "$HERE/incus-scenarios.sh" "$n/home/tester/scenarios.sh" >/dev/null
   inst_exec "$n" chown tester /home/tester/scenarios.sh
+  # A GitHub token, if you keep one for hamstack (~/.config/hamstack/github-token): copied as a private file, never on
+  # a command line, so the scenarios' release lookups are not held up by GitHub's 60-an-hour limit for anonymous use.
+  local tok="${XDG_CONFIG_HOME:-$HOME/.config}/hamstack/github-token"
+  if [ -s "$tok" ]; then
+    inst_exec "$n" install -d -o tester -g tester -m 0755 /home/tester/.config/hamstack
+    incus file push "$tok" "$n/home/tester/.config/hamstack/github-token" --mode 0600 --uid "$(inst_exec "$n" id -u tester)" --gid "$(inst_exec "$n" id -g tester)" >/dev/null
+  fi
 }
 
 run_distro() {

@@ -2,9 +2,13 @@ package main
 
 import (
 	"fmt"
+	"github.com/ATCUSA/hamstack/internal/catalog"
+	"github.com/ATCUSA/hamstack/internal/config"
+	"github.com/ATCUSA/hamstack/internal/ledger"
 	"os"
 	"os/user"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/ATCUSA/hamstack/internal/distro"
@@ -43,6 +47,30 @@ func nologin() string {
 
 // systemSetupSteps make the service account and run the ordinary setup as it. setupArgs go to "hamstack setup".
 func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]install.Step, error) {
+	steps, err := systemAccountSteps(env, self)
+	if err != nil {
+		return nil, err
+	}
+	run, err := asAccount(env, "Set the station up as the "+systemUser+" account (the usual guided setup)", append([]string{"setup"}, setupArgs...)...)
+	if err != nil {
+		return nil, err
+	}
+	return append(steps, run), nil
+}
+
+// asAccount is a step that runs the account's hamstack with args, as that account, in its own service manager's
+// environment. Its own terminal when there is one (a source build is downloaded code: it must not reach the
+// admin's); with no terminal (a script) none, or it would wait for an answer that never comes.
+func asAccount(env install.Env, desc string, args ...string) (install.Step, error) {
+	script := `u=$(id -u ` + systemUser + `); for i in $(seq 30); do systemctl is-active -q user@$u.service && break; sleep 1; done; ` +
+		`pty=; [ -t 0 ] && pty=--pty; exec runuser $pty -u ` + systemUser + ` -- env HOME=` + systemHome + ` XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus ` +
+		systemBin + ` "$@"`
+	argv, err := env.Priv(append([]string{"sh", "-c", script, "sh"}, args...)...)
+	return install.Step{Desc: desc, Cmd: argv}, err
+}
+
+// systemAccountSteps make (or bring up to date) the service account, its programs' folder, its rules and helper.
+func systemAccountSteps(env install.Env, self string) ([]install.Step, error) {
 	priv := func(desc string, cmd ...string) (install.Step, error) {
 		argv, err := env.Priv(cmd...)
 		return install.Step{Desc: desc, Cmd: argv}, err
@@ -120,16 +148,6 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 		return nil, err
 	}
 	steps = append(steps, helperRule)
-	// Its own terminal when there is one (a source build is downloaded code: it must not reach the admin's); with no
-	// terminal (a script) none, or the setup would wait for an answer that never comes.
-	script := `u=$(id -u ` + systemUser + `); for i in $(seq 30); do systemctl is-active -q user@$u.service && break; sleep 1; done; ` +
-		`pty=; [ -t 0 ] && pty=--pty; exec runuser $pty -u ` + systemUser + ` -- env HOME=` + systemHome + ` XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus ` +
-		systemBin + ` setup "$@"`
-	run, err := priv("Set the station up as the "+systemUser+" account (the usual guided setup)", append([]string{"sh", "-c", script, "sh"}, setupArgs...)...)
-	if err != nil {
-		return nil, err
-	}
-	steps = append(steps, run)
 	return steps, nil
 }
 
@@ -288,4 +306,146 @@ func systemHelperRefresh(env install.Env, dry, yes bool) error {
 		return err
 	}
 	return install.Run([]install.Step{{Desc: "Refresh the root helper from " + self, Cmd: argv}}, install.Options{DryRun: dry, Yes: yes})
+}
+
+// systemMoveSteps move this account's station into a system install: its own services stop (its files stay), the
+// account is made as for setup, its settings and data are copied to the account (as root, so Pat's config, with the
+// Winlink password, is copied and never opened), and the account adopts them: paths into the old home are rewritten,
+// the programs this account had installed are installed again for it (theirs pointed at the old home), and its
+// services are written and started.
+func systemMoveSteps(env install.Env, self, oldHome string, programs []string) ([]install.Step, error) {
+	steps := []install.Step{{Desc: "Stop this account's station: remove its services (its settings and programs stay where they are)",
+		Cmd: []string{self, "units", "remove"}}}
+	acct, err := systemAccountSteps(env, self)
+	if err != nil {
+		return nil, err
+	}
+	steps = append(steps, acct...)
+	list := append([]string{".config/hamstack"}, backupPaths...)
+	copyScript := "set -e; cd " + shq(oldHome) + "; for p in " + strings.Join(list, " ") +
+		`; do if [ -e "$p" ]; then cp -a --parents "$p" ` + systemHome + `; fi; done; chown -R ` + systemUser + ":" + systemUser + " " + systemHome
+	cp, err := env.Priv("sh", "-c", copyScript)
+	if err != nil {
+		return nil, err
+	}
+	steps = append(steps, install.Step{Desc: "Copy this account's station settings and data (hamstack's, Pat's, the programs') to " + systemHome, Cmd: cp})
+	for _, c := range []struct {
+		desc string
+		args []string
+	}{
+		{"Let the account adopt them: paths into " + oldHome + " now point into " + systemHome, []string{"system", "adopt", oldHome}},
+		{"Install, for the account, the programs this account had installed: " + strings.Join(programs, " "), append([]string{"install", "--yes"}, programs...)},
+		{"Write its services", []string{"units", "install"}},
+		{"Start them", []string{"start"}},
+		{"Start them at boot", []string{"enable"}},
+	} {
+		if c.args[0] == "install" && len(programs) == 0 {
+			continue
+		}
+		st, err := asAccount(env, c.desc, c.args...)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, st)
+	}
+	return steps, nil
+}
+
+// movedPrograms are the programs an account had hamstack install for it: its app folders and its install records.
+func movedPrograms(home string) []string {
+	seen := map[string]bool{}
+	if entries, err := os.ReadDir(filepath.Join(home, ".local", "share", "hamstack", "apps")); err == nil {
+		for _, e := range entries {
+			if _, ok := catalog.ByName(e.Name()); ok && e.IsDir() {
+				seen[e.Name()] = true
+			}
+		}
+	}
+	if changes, err := ledger.Load(home); err == nil {
+		for _, c := range changes {
+			if _, ok := catalog.ByName(c.For); ok && c.Kind == ledger.Files && c.Role == ledger.App {
+				seen[c.For] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for n := range seen {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// rehome rewrites a config's paths into oldHome to point into newHome: each station's Pat config and the
+// dashboard's own certificate and key. It returns what it changed.
+func rehome(cfg *config.Config, oldHome, newHome string) []string {
+	var changed []string
+	move := func(p *string) {
+		if rest, ok := strings.CutPrefix(*p, oldHome+"/"); ok {
+			changed = append(changed, *p)
+			*p = filepath.Join(newHome, rest)
+		}
+	}
+	for i := range cfg.Stations {
+		move(&cfg.Stations[i].PatConfig)
+	}
+	if cfg.Web != nil {
+		move(&cfg.Web.Cert)
+		move(&cfg.Web.Key)
+	}
+	return changed
+}
+
+// systemAdopt is "hamstack system adopt OLDHOME", run as the service account by a move: its config's paths into the
+// old home now point into its own.
+func systemAdopt(oldHome string) error {
+	if u, err := user.Current(); err != nil || u.Username != systemUser {
+		return fmt.Errorf("this is run as the %s account, by hamstack setup --system --move", systemUser)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	changed := rehome(&cfg, filepath.Clean(oldHome), home)
+	if err := config.Save(cfg); err != nil {
+		return err
+	}
+	fmt.Printf("rewrote %d paths from %s to %s\n", len(changed), oldHome, home)
+	return nil
+}
+
+func systemMove(dry, yes bool) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if self, err = filepath.EvalSymlinks(self); err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	if d, err := config.Dir(); err != nil || !fileExists(filepath.Join(d, "config.json")) {
+		return fmt.Errorf("there is no hamstack station in this account to move: set the system install up instead (hamstack setup --system winlink)")
+	}
+	progs := movedPrograms(home)
+	steps, err := systemMoveSteps(install.HostEnv(), self, home, progs)
+	if err != nil {
+		return err
+	}
+	notice := "Moving this account's station into a system install, run by the " + systemUser + " service account.\n" +
+		"  - This account's services stop; its settings and programs stay where they are (hamstack uninstall removes them later).\n" +
+		"  - The station's settings, Pat's settings and mailboxes and the programs' settings are copied to the account.\n"
+	if err := install.Run(steps, install.Options{DryRun: dry, Yes: yes, Notice: notice}); err != nil {
+		return err
+	}
+	if !dry {
+		fmt.Printf("\nThe station runs as %s. On this computer: sudo -u %s %s status\n", systemUser, systemUser, systemBin)
+	}
+	return nil
 }

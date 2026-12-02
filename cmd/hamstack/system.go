@@ -378,6 +378,9 @@ func cmdSystem(args []string) error {
 	if len(args) > 0 {
 		sub, args = args[0], args[1:]
 	}
+	if sub == "adopt" && len(args) == 1 { // run as the service account by a move (systeminstall.go)
+		return systemAdopt(args[0])
+	}
 	yes, dry := false, false
 	for _, a := range args {
 		switch a {

@@ -822,6 +822,25 @@ sc_system() {
   rm -rf /tmp/hamstack-sys-backup
 }
 
+# Moving an account's station into a system install (setup --system --move).
+sc_system_move() {
+  need_programs; reset
+  hamstack setup winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-move-own.log 2>&1
+  eq "this account has a station" "$?" 0
+  [ -s "$HOME/.config/hamstack/github-token" ] && sudo install -D -m 0600 "$HOME/.config/hamstack/github-token" /var/lib/hamstack/.config/hamstack/github-token
+  hamstack setup --system --move --yes </dev/null >/tmp/hamstack-move.log 2>&1
+  eq "the move exits 0" "$?" 0
+  fails "this account's services are gone" bash -c "ls $HOME/.config/systemd/user/hamstack-*.service"
+  check "this account's settings stay" test -e "$HOME/.config/hamstack/config.json"
+  local u i; u=$(id -u hamstack)
+  for i in $(seq 1 30); do sudo runuser -u hamstack -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active -q hamstack-rigctld@dummy.service && break; sleep 1; done
+  eq "rig control runs as hamstack" "$(sudo runuser -u hamstack -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active hamstack-rigctld@dummy.service)" active
+  expect_out "the station came along, its Pat config path rewritten" "/var/lib/hamstack/.config/hamstack/pat/k0test.json" sudo cat /var/lib/hamstack/.config/hamstack/config.json
+  expect_out "Pat's config is private and the account's" "^600 hamstack$" sudo stat -c '%a %U' /var/lib/hamstack/.config/hamstack/pat/k0test.json
+  hamstack uninstall --system --remove-data --yes </dev/null >/tmp/hamstack-move-un.log 2>&1
+  fails "and the system install comes out again" id hamstack
+}
+
 # ---------------------------------------------------------------------------------------------------------
 
 ALL="install setup multirig sites migrate direwolf doctor groups linger patsync gps ax25 network relay apps tui modemswitch txguard sudo"

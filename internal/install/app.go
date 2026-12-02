@@ -125,6 +125,12 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 				return runIn("", "cmake", "--build", build(), "-j", fmt.Sprint(e.Jobs))
 			}},
 			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Do: func() error {
+				if len(src.Copy) > 0 { // no install rules upstream: the listed files, into the app's folder
+					if err := copyInto(app, build(), dir, src.Copy); err != nil {
+						return err
+					}
+					return finishBuild(e, pkg, latest)
+				}
 				// Some projects install files to fixed paths such as /usr/share/applications whatever the prefix. Install
 				// into a staging folder instead, then move everything under the prefix: nothing is written outside it.
 				stage := filepath.Join(work, "stage")
@@ -304,6 +310,61 @@ func applyPatches(dir string, patches []catalog.Patch) error {
 		}
 		if err := os.WriteFile(path, []byte(strings.Replace(string(b), p.Old, p.New, 1)), 0o644); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// copyInto puts a CMake project's listed files into its app folder (Source.Copy): from the build folder, or the
+// source folder, by path or glob. A glob that matches nothing is skipped; a plain path that is missing is an error.
+func copyInto(app, build, source string, files []catalog.CopyFile) error {
+	for _, f := range files {
+		base := build
+		if f.FromSource {
+			base = source
+		}
+		matches, err := filepath.Glob(filepath.Join(base, f.From))
+		if err != nil {
+			return err
+		}
+		if len(matches) == 0 {
+			if strings.ContainsAny(f.From, "*?[") {
+				continue
+			}
+			return fmt.Errorf("the build did not produce %s", f.From)
+		}
+		for _, m := range matches {
+			dest := filepath.Join(app, f.To)
+			if strings.HasSuffix(f.To, "/") {
+				dest = filepath.Join(app, f.To, filepath.Base(m))
+			}
+			if fi, err := os.Lstat(m); err == nil && fi.Mode()&os.ModeSymlink != 0 { // a library's version links
+				target, err := os.Readlink(m)
+				if err != nil {
+					return err
+				}
+				if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+					return err
+				}
+				_ = os.Remove(dest)
+				if err := os.Symlink(target, dest); err != nil {
+					return err
+				}
+				continue
+			}
+			mode := os.FileMode(0o644)
+			if fi, err := os.Stat(m); err == nil && fi.Mode()&0o111 != 0 {
+				mode = 0o755
+			}
+			in, err := os.Open(m)
+			if err != nil {
+				return err
+			}
+			err = replaceFile(dest, in, mode)
+			in.Close()
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil

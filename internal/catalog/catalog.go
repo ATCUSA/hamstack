@@ -52,6 +52,12 @@ type SourceForge struct {
 }
 
 // Source is a recipe for building a program: where its source is, how, and what it needs.
+// CopyFile is one entry of Source.Copy.
+type CopyFile struct {
+	From, To   string
+	FromSource bool
+}
+
 type Source struct {
 	URL       string              // {version} and {tag} are replaced
 	Tag       string              // the tag, with {version}: "v{version}"
@@ -70,6 +76,10 @@ type Source struct {
 	// InstallTarget names a build target to install with ("cmake --build --target T") instead of "cmake --install",
 	// for projects (the WSJT-X superbuild) whose install is a custom target that the plain command does not run.
 	InstallTarget string
+	// Copy lists what to put in the app's folder for a CMake project with no install rules (Ragtime): files from the
+	// build folder (or, with FromSource, the source folder), by path or glob, into a path in the app's folder (a
+	// path ending in "/" is a folder). Set, it replaces "cmake --install".
+	Copy []CopyFile
 	// Binary is the program the build installs, when it is not the name the program is known by (WSJT-X Improved
 	// builds "ws"); Links are extra names for it in the bin folder, so the known name finds it.
 	Binary string
@@ -206,11 +216,18 @@ var All = []Package{
 		Source: &Source{
 			URL: "https://github.com/baitisj/ragtime/archive/refs/tags/{tag}.tar.gz", Tag: "v{version}", Build: "cmake",
 			// -DRAGTIME_WERROR=OFF: warnings stop the build by default, and a compiler upstream has not tried can warn.
-			Args: []string{"-DRAGTIME_WERROR=OFF"},
+			Args: []string{"-DRAGTIME_WERROR=OFF", "-DRAGTIME_TESTS=OFF"},
+			// No install rules upstream: the AppImage's layout, where Ragtime looks for its voice codec (../lib).
+			Copy: []CopyFile{
+				{From: "app/ragtime", To: "bin/ragtime"},
+				{From: "build-sotto/out/libsotto.so*", To: "lib/"},
+				{From: "app/res/ragtime.png", To: "share/pixmaps/ragtime.png", FromSource: true},
+			},
 			Deps: map[string][]string{
 				"debian": {"build-essential", "cmake", "pkg-config", "git", "libwxgtk3.2-dev", "libgtk-3-dev", "libhamlib-dev", "libpipewire-0.3-dev",
 					"libopenjp2-7-dev", "libwebp-dev", "libheif-dev", "libheif-plugin-libde265"},
-				"fedora": {"gcc-c++", "cmake", "pkgconf-pkg-config", "git", "wxGTK-devel", "libde265-devel", "libheif-devel", "openjpeg2-devel",
+				// libde265 (HEIC pictures) is in RPM Fusion, not Fedora: built without it.
+				"fedora": {"gcc-c++", "cmake", "pkgconf-pkg-config", "git", "wxGTK-devel", "libheif-devel", "openjpeg-devel",
 					"libwebp-devel", "pipewire-devel", "hamlib-devel"},
 				"arch": {"base-devel", "cmake", "git", "wxwidgets-gtk3", "hamlib", "pipewire", "libheif", "openjpeg2", "libwebp"},
 			},

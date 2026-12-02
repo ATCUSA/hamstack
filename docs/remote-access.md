@@ -32,6 +32,7 @@ New setups use a generated self-signed certificate unless a certificate and key 
 
     hamstack setup --system winlink                   # as an admin with sudo; then the usual guided setup
     sudo -u hamstack /var/lib/hamstack/.local/bin/hamstack status
+    hamstack setup --system --move                    # or: move this account's station into one
     hamstack uninstall --system [--backup DIR] [--remove-data]
 
 The station then belongs to the computer, not to whoever installed it: a `hamstack` service account (no login
@@ -44,6 +45,12 @@ checked; nothing else passed through) and lowers the dashboard's port limit. So 
 the dashboard as for a person. The helper is a copy made at setup: after hamstack updates itself, an admin runs
 `hamstack system helper` to refresh it (until then, a program a newer hamstack added is refused). Not part of a system install: whole-desktop sharing and desktop menu entries, which
 need someone's own login.
+
+`--move` turns the station you already run into a system install: your account's services stop (your settings and
+programs stay where they are), the account is made as above, your station's settings and data (hamstack's, Pat's
+settings and mailboxes, the programs' settings) are copied to it as root, so Pat's config is never opened, the paths
+in it that pointed into your home now point into the account's, the programs hamstack had installed for you are
+installed again for the account, and its services start.
 
 ### Accounts and two-factor sign-in
 

@@ -106,3 +106,34 @@ func TestFinishBuildChecksTheRealBinaryAndLinksTheKnownName(t *testing.T) {
 		t.Errorf("second run: %v", err)
 	}
 }
+
+func TestCopyIntoAppFolder(t *testing.T) {
+	build, source, app := t.TempDir(), t.TempDir(), t.TempDir()
+	put(t, build, "app/ragtime", "binary", 0o755)
+	put(t, build, "build-sotto/out/libsotto.so.0.1", "lib", 0o644)
+	if err := os.Symlink("libsotto.so.0.1", filepath.Join(build, "build-sotto/out/libsotto.so")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, source, "app/res/ragtime.png", "png", 0o644)
+	files := []catalog.CopyFile{
+		{From: "app/ragtime", To: "bin/ragtime"},
+		{From: "build-sotto/out/libsotto.so*", To: "lib/"},
+		{From: "app/res/ragtime.png", To: "share/pixmaps/ragtime.png", FromSource: true},
+		{From: "nothing/*.so", To: "lib/"}, // a glob with no match: skipped
+	}
+	if err := copyInto(app, build, source, files); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(filepath.Join(app, "bin/ragtime")); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Errorf("the program, executable: %v %v", fi, err)
+	}
+	if l, err := os.Readlink(filepath.Join(app, "lib/libsotto.so")); err != nil || l != "libsotto.so.0.1" {
+		t.Errorf("the library's link kept: %q %v", l, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(app, "share/pixmaps/ragtime.png")); string(b) != "png" {
+		t.Error("the icon from the source folder")
+	}
+	if err := copyInto(app, build, source, []catalog.CopyFile{{From: "app/missing", To: "bin/x"}}); err == nil {
+		t.Error("a plain path the build did not make is an error")
+	}
+}

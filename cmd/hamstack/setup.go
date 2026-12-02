@@ -52,6 +52,9 @@ var idUnsafe = regexp.MustCompile(`[^a-z0-9_-]+`)
 func cmdSetup(args []string) error {
 	if slices.Contains(args, "--system") {
 		rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--system" })
+		if slices.Contains(rest, "--move") {
+			return systemMove(slices.Contains(rest, "--dry-run"), slices.Contains(rest, "--yes"))
+		}
 		return systemSetup(rest, slices.Contains(rest, "--dry-run"), slices.Contains(rest, "--yes"))
 	}
 	if len(args) == 0 || args[0] != "winlink" {

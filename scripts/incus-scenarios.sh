@@ -779,8 +779,9 @@ sc_relay() {
 sc_system() {
   need_programs; reset
   hamstack setup winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-sys-own.log 2>&1
-  wait_active rigctld 20 || true
-  fails "it refuses while this account's own hamstack runs" bash -c "hamstack setup --system winlink --yes </dev/null"
+  local i; for i in $(seq 1 30); do systemctl --user list-units --no-legend --state=active 'hamstack-*' | grep -q . && break; sleep 1; done
+  check "this account's own station runs first" bash -c "systemctl --user list-units --no-legend --state=active 'hamstack-*' | grep -q ."
+  expect_out "it refuses while this account's own hamstack runs" "hamstack is running for $(id -un)" bash -c "hamstack setup --system winlink --yes </dev/null"
   reset
   local before; before=$(sudo ls /etc/sudoers.d /etc/sysctl.d; sysctl -n net.ipv4.ip_unprivileged_port_start)
   # Not --skip-install: the account installs its own programs, through its root helper (names checked).

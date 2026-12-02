@@ -88,8 +88,10 @@ func rootHelperCommand(fam distro.Family, args []string) ([][]string, error) {
 		}
 		v := strconv.Itoa(n)
 		conf := "# Written by hamstack: lets its web dashboard (a user service) listen on port " + v + ".\nnet.ipv4.ip_unprivileged_port_start = " + v + "\n"
+		// The value before is kept in the file, the first time only, so taking the system install out puts it back.
+		keep := `[ -e ` + systemWebSysctl + ` ] && p=$(sed -n 's/^# previous: //p' ` + systemWebSysctl + `); [ -n "$p" ] || p=$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start); `
 		return [][]string{
-			{"sh", "-c", "printf %s " + shq(conf) + " > " + systemWebSysctl},
+			{"sh", "-c", keep + "printf '%s# previous: %s\\n' " + shq(conf) + ` "$p" > ` + systemWebSysctl},
 			{"sysctl", "-w", "net.ipv4.ip_unprivileged_port_start=" + v},
 		}, nil
 	}

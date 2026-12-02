@@ -5,8 +5,6 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/ATCUSA/hamstack/internal/distro"
@@ -40,44 +38,6 @@ func nologin() string {
 	return "/usr/sbin/nologin"
 }
 
-// otherHamstacks are the accounts, other than root and those in allow, with hamstack services running: they hold
-// the radios and ports a system install needs. It reads each process's cgroup (a systemd unit named hamstack-...) and
-// its owner, which anyone may read, unlike another account's program path. procDir is /proc (a test gives its own).
-func otherHamstacks(procDir string, self int, allow ...string) []string {
-	entries, _ := os.ReadDir(procDir)
-	var out []string
-	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil || pid == self {
-			continue
-		}
-		cg, err := os.ReadFile(filepath.Join(procDir, e.Name(), "cgroup"))
-		if err != nil || !strings.Contains(string(cg), "/hamstack-") {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(procDir, e.Name(), "status"))
-		if err != nil {
-			continue
-		}
-		uid := ""
-		for _, l := range strings.Split(string(b), "\n") {
-			if f := strings.Fields(l); len(f) > 1 && f[0] == "Uid:" {
-				uid = f[1]
-			}
-		}
-		name := uid
-		if u, err := user.LookupId(uid); err == nil {
-			name = u.Username
-		}
-		if uid == "0" || slices.Contains(allow, name) || slices.Contains(out, name) {
-			continue
-		}
-		out = append(out, name)
-	}
-	slices.Sort(out)
-	return out
-}
-
 // systemSetupSteps make the service account and run the ordinary setup as it. setupArgs go to "hamstack setup".
 func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]install.Step, error) {
 	priv := func(desc string, cmd ...string) (install.Step, error) {
@@ -85,12 +45,16 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 		return install.Step{Desc: desc, Cmd: argv}, err
 	}
 	var steps []install.Step
-	steps = append(steps, install.Step{Desc: "Check that no other account runs hamstack (its services would hold the radios)", Do: func() error {
-		if others := otherHamstacks("/proc", os.Getpid(), systemUser); len(others) > 0 {
-			return fmt.Errorf("hamstack is running for %s: stop it there first (as that account: hamstack stop; hamstack linger off), then run this again", strings.Join(others, ", "))
-		}
-		return nil
-	}})
+	// Asked of systemd, as root, for every account with a service manager: a unit restarting has no process for a
+	// moment, but systemd still knows it is meant to run.
+	check := `bad=; for u in $(loginctl list-users --no-legend | awk '{print $2}'); do [ "$u" = ` + systemUser + ` ] && continue; ` +
+		`if systemctl --user -M "$u@" list-units --no-legend --state=active,activating,reloading 'hamstack-*' 2>/dev/null | grep -q .; then ` +
+		`echo "hamstack is running for $u: stop it there first (as that account: hamstack stop; hamstack linger off), then run this again" >&2; bad=1; fi; done; [ -z "$bad" ]`
+	c, err := priv("Check that no other account runs hamstack (its services would hold the radios)", "sh", "-c", check)
+	if err != nil {
+		return nil, err
+	}
+	steps = append(steps, c)
 	serial := groups.SerialGroupName(env.Distro.Family, "")
 	grp := serial + ",audio"
 	if _, err := user.Lookup(systemUser); err != nil {
@@ -147,8 +111,10 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 		return nil, err
 	}
 	steps = append(steps, helperRule)
+	// Its own terminal when there is one (a source build is downloaded code: it must not reach the admin's); with no
+	// terminal (a script) none, or the setup would wait for an answer that never comes.
 	script := `u=$(id -u ` + systemUser + `); for i in $(seq 30); do systemctl is-active -q user@$u.service && break; sleep 1; done; ` +
-		`exec runuser --pty -u ` + systemUser + ` -- env HOME=` + systemHome + ` XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus ` +
+		`pty=; [ -t 0 ] && pty=--pty; exec runuser $pty -u ` + systemUser + ` -- env HOME=` + systemHome + ` XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus ` +
 		systemBin + ` setup "$@"`
 	run, err := priv("Set the station up as the "+systemUser+" account (the usual guided setup)", append([]string{"sh", "-c", script, "sh"}, setupArgs...)...)
 	if err != nil {
@@ -194,7 +160,8 @@ func systemUninstallSteps(env install.Env, removeHome bool) ([]install.Step, err
 	}
 	stop := `u=$(id -u ` + systemUser + `); loginctl disable-linger ` + systemUser + `; systemctl stop user@$u.service 2>/dev/null || true`
 	// Its dashboard's low port, if it had one: its own file, then the system's settings as they are without it.
-	port := `if [ -e ` + systemWebSysctl + ` ]; then rm -f ` + systemWebSysctl + ` && sysctl --system >/dev/null; fi`
+	port := `if [ -e ` + systemWebSysctl + ` ]; then p=$(sed -n 's/^# previous: //p' ` + systemWebSysctl + `); rm -f ` + systemWebSysctl +
+		` && sysctl --system >/dev/null; [ -n "$p" ] && sysctl -w net.ipv4.ip_unprivileged_port_start="$p" >/dev/null; fi`
 	del := []string{"userdel", systemUser}
 	if removeHome {
 		del = []string{"userdel", "--remove", systemUser}
@@ -208,7 +175,8 @@ func systemUninstallSteps(env install.Env, removeHome bool) ([]install.Step, err
 		{"Stop the " + systemUser + " account's services and its start at boot", []string{"sh", "-c", stop}, false},
 		{"Remove its dashboard's low-port setting, if it has one (" + systemWebSysctl + ")", []string{"sh", "-c", port}, true},
 		{"Remove its rules and its root helper: " + systemSudoersPrefix + systemUser + ", " + systemHelperRule + ", " + install.RootHelper,
-			[]string{"rm", "-f", systemSudoersPrefix + systemUser, systemHelperRule, systemSetupRule, install.RootHelper}, true},
+			[]string{"rm", "-f", systemSudoersPrefix + systemUser, systemHelperRule, systemSetupRule, install.RootHelper, // and the copies of
+				systemSudoersPrefix + systemUser + ".hamstack-bak", systemHelperRule + ".hamstack-bak"}, true}, // its own rules a re-run kept
 		{map[bool]string{true: "Remove the account and its home " + systemHome + " (its settings, mailboxes and logs)", false: "Remove the account (its home " + systemHome + " is kept)"}[removeHome], del, false},
 	} {
 		argv, err := env.Priv(c.cmd...)

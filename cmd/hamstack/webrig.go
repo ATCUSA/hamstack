@@ -670,3 +670,16 @@ func patLockRigs(cfg config.Config) []string {
 	}
 	return out
 }
+
+// ProfileList is what the dashboard's Accounts tab offers to grant: the station's rigs and stations.
+func (webBackend) ProfileList() []string {
+	cfg := loadCfg()
+	var out []string
+	for _, r := range cfg.Rigs {
+		out = append(out, "rig:"+r.ID)
+	}
+	for _, st := range cfg.Stations {
+		out = append(out, "station:"+st.ID)
+	}
+	return out
+}

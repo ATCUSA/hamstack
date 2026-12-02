@@ -27,17 +27,28 @@ type accountView struct {
 
 type accountsState struct {
 	Me       accountView   `json:"me"`
-	Accounts []accountView `json:"accounts,omitempty"` // admins and owners only
+	Accounts []accountView `json:"accounts,omitempty"` // admins and owners only, as are the three below
+	Groups   []Group       `json:"groups,omitempty"`
+	Grants   []Grant       `json:"grants,omitempty"`
+	Profiles []string      `json:"profiles,omitempty"` // what can be granted: the station's rigs and stations
 	Required bool          `json:"required"`           // two-factor sign-in is required on this station
 }
 
+// ProfileList is implemented by a backend that can list the station's rigs and stations ("rig:ID", "station:ID").
+type ProfileList interface {
+	ProfileList() []string
+}
+
 type accountRequest struct {
-	Action   string `json:"action"`
-	Name     string `json:"name"`
-	Level    Level  `json:"level"`
-	Password string `json:"password"`
-	Code     string `json:"code"`
-	Current  string `json:"current"` // the person's own password, for every change
+	Action   string   `json:"action"`
+	Name     string   `json:"name"`
+	Level    Level    `json:"level"`
+	Password string   `json:"password"`
+	Code     string   `json:"code"`
+	To       string   `json:"to"`      // grant, revoke: an account or "@group"
+	Profile  string   `json:"profile"` // grant, revoke: "rig:ID", "station:ID" or "*"
+	Members  []string `json:"members"` // group: its accounts (none removes it)
+	Current  string   `json:"current"` // the person's own password, for every change
 }
 
 func viewOf(a Account) accountView {
@@ -57,6 +68,10 @@ func (s *Server) accountsGet(w http.ResponseWriter, r *http.Request) {
 		all, _ := LoadAccounts(s.opt.PasswordFile)
 		for _, a := range all {
 			st.Accounts = append(st.Accounts, viewOf(a))
+		}
+		st.Groups, st.Grants, _ = LoadAccess(s.opt.PasswordFile)
+		if pl, ok := s.be.(ProfileList); ok {
+			st.Profiles = pl.ProfileList()
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -170,6 +185,28 @@ func (s *Server) accountChange(me Account, req accountRequest) (any, error) {
 			return "Account " + name + " removed; its logins end.", RemoveAccount(pwf, name)
 		}
 		return name + " is now " + string(req.Level) + ".", SetAccountLevel(pwf, name, req.Level)
+	case "grant", "revoke", "group":
+		if !me.Level.AtLeast(Admin) {
+			return nil, notAllowed("grants and groups are set by admins and owners")
+		}
+		switch req.Action {
+		case "grant":
+			to := strings.ToLower(strings.TrimSpace(req.To))
+			return to + " may now operate " + req.Profile + ".", SetGrant(pwf, to, req.Profile, Operate)
+		case "revoke":
+			to := strings.ToLower(strings.TrimSpace(req.To))
+			return to + "'s grant on " + req.Profile + " is taken away (open screens close within seconds).", RemoveGrant(pwf, to, req.Profile)
+		}
+		members := make([]string, 0, len(req.Members))
+		for _, m := range req.Members {
+			if m = strings.ToLower(strings.TrimSpace(m)); m != "" {
+				members = append(members, m)
+			}
+		}
+		if len(members) == 0 {
+			return "Group " + name + " removed, with its grants.", SetGroup(pwf, name, nil)
+		}
+		return "Group " + name + ": " + strings.Join(members, ", ") + ".", SetGroup(pwf, name, members)
 	case "2fa-begin":
 		s.enrollMu.Lock() // one setup step at a time: a new key cannot replace one being confirmed
 		defer s.enrollMu.Unlock()

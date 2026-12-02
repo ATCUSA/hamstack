@@ -108,3 +108,37 @@ func TestSettingUpTwoFactorFromTheDashboard(t *testing.T) {
 		t.Errorf("the next login asks for a code: %d", got)
 	}
 }
+
+func TestGrantsAndGroupsFromTheDashboard(t *testing.T) {
+	_, ts, pwf := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
+	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	admin, _ := loginAs(t, ts, "k1abc", "k1abc-pass")
+	if code, _ := accountsCall(t, ts, member, `{"action":"grant","to":"k0club","profile":"*","current":"k0club-pass"}`); code != http.StatusForbidden {
+		t.Errorf("a member grants itself nothing: %d", code)
+	}
+	for _, body := range []string{
+		`{"action":"group","name":"eoc","members":["K0CLUB"],"current":"k1abc-pass"}`,
+		`{"action":"grant","to":"@eoc","profile":"rig:hf","current":"k1abc-pass"}`,
+	} {
+		if code, out := accountsCall(t, ts, admin, body); code != http.StatusOK {
+			t.Fatalf("%s: %d %v", body, code, out)
+		}
+	}
+	groups, grants, _ := LoadAccess(pwf)
+	if len(groups) != 1 || groups[0].Members[0] != "k0club" || len(grants) != 1 || grants[0].To != "@eoc" {
+		t.Fatalf("%+v %+v", groups, grants)
+	}
+	var st accountsState
+	r, _ := admin.Get(ts.URL + "/api/accounts")
+	_ = json.NewDecoder(r.Body).Decode(&st)
+	r.Body.Close()
+	if len(st.Groups) != 1 || len(st.Grants) != 1 {
+		t.Errorf("an admin sees groups and grants: %+v", st)
+	}
+	if code, _ := accountsCall(t, ts, admin, `{"action":"revoke","to":"@eoc","profile":"rig:hf","current":"k1abc-pass"}`); code != http.StatusOK {
+		t.Error("revoke")
+	}
+	if _, grants, _ := LoadAccess(pwf); len(grants) != 0 {
+		t.Errorf("revoked: %+v", grants)
+	}
+}

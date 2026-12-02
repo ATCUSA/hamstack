@@ -6,7 +6,7 @@ The CLI and terminal interface share the configuration and backend operations. T
 
 ## Next steps
 
-- **Shared stations** ([design](multi-user.md)): dashboard accounts with member, admin and owner levels and two-factor sign-in are built, managed from the CLI or Settings, Accounts, with groups and per-rig and per-station grants. One operator per radio with access requests, and an audit log, are built too. Next: managing grants and reading the audit log from the dashboard, and a system install for a computer several people use.
+- **Shared stations** ([design](multi-user.md)): dashboard accounts with member, admin and owner levels and two-factor sign-in are built, managed from the CLI or Settings, Accounts, with groups and per-rig and per-station grants. One operator per radio with access requests, and an audit log, are built too. Grants, groups and the audit log are in Settings, Accounts. Next: a system install for a computer several people use.
 
 - **More direct browser controls:** replace remaining console-only guided workflows with accessible native forms and progress reporting, including operations that need interactive privilege approval.
 - **Certificates:** offer configuration of ACME-issued certificates alongside the existing generated and user-supplied certificates.

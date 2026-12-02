@@ -39,7 +39,8 @@ each with its own password, kept hashed in `accounts.json` beside the password f
 - **owner:** also makes the owner-only changes above, after typing their own password again, and is the only one
   who opens the browser console or the whole desktop (with either, anyone could make themselves the owner).
 
-**What a member may operate** is given per profile, to an account or a group (`hamstack dashboard access`):
+**What a member may operate** is given per profile, to an account or a group: in Settings, Accounts (Groups,
+Grants), or from the station computer with `hamstack dashboard access`:
 
     hamstack dashboard access group eoc k0club k0eoc      # a group and its members
     hamstack dashboard access grant @eoc rig:hf operate   # its radio, modems and programs
@@ -79,8 +80,8 @@ command line on the radio computer itself are not held by them.
 **Audit log.** Logins (and wrong passwords), logouts, account and grant changes (from the dashboard or the command
 line) and every lock taken, released, requested, answered, handed over or forced are written to
 `~/.config/hamstack/audit.log` (readable by you only), with the account and, for what came through the dashboard,
-its address. At 1 MB it is moved to `audit.log.1` (one older file is kept). Admins and owners read it through
-`/api/audit`. Not logged yet: settings changes and individual transmit actions.
+its address. At 1 MB it is moved to `audit.log.1` (one older file is kept). Admins and owners read it in Settings,
+Accounts (Audit log). Not logged yet: settings changes and individual transmit actions.
 
 **Two-factor sign-in** (the 6-digit codes of any authenticator app, TOTP): `hamstack dashboard user 2fa NAME` shows a
 key and an `otpauth://` address to add to the app, asks for a code to prove the app and this computer agree, then

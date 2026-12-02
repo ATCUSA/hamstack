@@ -22,6 +22,13 @@ type remoteCheck struct {
 	Detail string `json:"detail"`
 }
 
+// viewOnlyDesktop says whether wayvnc can only show this desktop: COSMIC offers screen capture (ext-image-copy-capture)
+// but not the virtual pointer and keyboard wayvnc needs to control it. Checked on Pop!_OS 26.04 (COSMIC 1.12) in a VM:
+// with input, wayvnc stops ("Virtual Pointer protocol not supported"); without, it shares the whole screen.
+func viewOnlyDesktop(desktop string) bool {
+	return strings.Contains(strings.ToLower(desktop), "cosmic")
+}
+
 func desktopBackend(session, desktop string) (string, string) {
 	if session == "x11" {
 		return "x0vncserver", "Shares the existing X11 desktop"
@@ -31,6 +38,9 @@ func desktopBackend(session, desktop string) (string, string) {
 		if strings.Contains(d, unsupported) {
 			return "", "wayvnc does not support " + desktop + "; individual apps on Xvnc still work"
 		}
+	}
+	if session == "wayland" && viewOnlyDesktop(desktop) {
+		return "wayvnc", "COSMIC: the desktop can be watched but not controlled (COSMIC gives wayvnc screen capture but no virtual input yet); use the programs' own app displays to operate them"
 	}
 	if session == "wayland" {
 		known := false
@@ -49,6 +59,17 @@ func desktopBackend(session, desktop string) (string, string) {
 	}
 	return "", "No graphical session detected for this user; individual apps can run headlessly with Xvnc"
 }
+
+// envValue is KEY's value in "KEY=value" lines (systemctl --user show-environment).
+func envValue(env, key string) string {
+	for _, line := range strings.Split(env, "\n") {
+		if v, ok := strings.CutPrefix(line, key+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
 func desktopCapability() (string, string) {
 	session := os.Getenv("XDG_SESSION_TYPE")
 	desktop := os.Getenv("XDG_CURRENT_DESKTOP")
@@ -76,6 +97,14 @@ func desktopCapability() (string, string) {
 				}
 			}
 		}
+	}
+	if desktop == "" {
+		// Outside the desktop session (SSH, the dashboard, a service) and with logind's record empty (greetd's
+		// sessions, as COSMIC's greeter makes them): the desktop exports its name to the user's service manager.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		out, _ := exec.CommandContext(ctx, "systemctl", "--user", "show-environment").Output()
+		cancel()
+		desktop = envValue(string(out), "XDG_CURRENT_DESKTOP")
 	}
 	if waylandDisplay() != "" {
 		session = "wayland"

@@ -155,7 +155,7 @@ All of it passes on Debian. On Fedora and Arch every password check passes, but 
 
 TigerVNC gives each supported app its own virtual display. noVNC displays it in the browser through the authenticated HTTPS dashboard. Choose an installed app on the dashboard or use `hamstack app open wsjtx --browser`. A native VNC viewer can instead use an SSH tunnel to the localhost port shown by `hamstack app open wsjtx`. VNC servers themselves remain on loopback.
 
-The optional whole-desktop share uses x0vncserver on X11 or wayvnc with a compatible Wayland compositor. `hamstack web check` reports the detected requirements. wayvnc does not support GNOME, KDE/Plasma or Weston; an unknown compositor is reported as unverified. A compatible session and its capture and input protocols must be running for desktop sharing to work. Individual virtual-display apps do not require an existing desktop session.
+The optional whole-desktop share uses x0vncserver on X11 or wayvnc with a compatible Wayland compositor. `hamstack web check` reports the detected requirements. wayvnc does not support GNOME, KDE/Plasma or Weston; an unknown compositor is reported as unverified. On COSMIC (Pop!_OS) the desktop is shared to watch only: COSMIC gives wayvnc screen capture but not the virtual pointer and keyboard it needs to control the desktop, so hamstack starts wayvnc without input (checked on Pop!_OS 26.04, COSMIC 1.12, in the test VM); operate programs through their own app displays, which work there as anywhere. A compatible session and its capture and input protocols must be running for desktop sharing to work. Individual virtual-display apps do not require an existing desktop session.
 
 ## Settings levels
 

@@ -275,7 +275,12 @@ func runDesktop() error {
 	if dir == "" {
 		dir = "/run/user/" + strconv.Itoa(os.Getuid())
 	}
-	argv := []string{"wayvnc", "-C", conf, "-S", filepath.Join(dir, "hamstack-wayvnc.sock"), "127.0.0.1", strconv.Itoa(apps.DesktopPort)}
+	argv := []string{"wayvnc", "-C", conf, "-S", filepath.Join(dir, "hamstack-wayvnc.sock")}
+	if viewOnlyDesktop(os.Getenv("XDG_CURRENT_DESKTOP")) {
+		argv = append(argv, "--disable-input") // see viewOnlyDesktop: wayvnc will not start otherwise
+		fmt.Fprintln(os.Stderr, "hamstack: COSMIC: the desktop is shared to watch only (no virtual input for wayvnc)")
+	}
+	argv = append(argv, "127.0.0.1", strconv.Itoa(apps.DesktopPort))
 	env := append(os.Environ(), "WAYLAND_DISPLAY="+w)
 	fmt.Fprintf(os.Stderr, "hamstack: sharing %s on 127.0.0.1:%d\n", w, apps.DesktopPort)
 	return syscall.Exec(path, argv, env)

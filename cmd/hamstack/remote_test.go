@@ -91,14 +91,14 @@ func TestSelfUpdateNeverGoesBack(t *testing.T) {
 }
 
 func TestUnverifiedCompositorIsNamed(t *testing.T) {
-	if _, why := desktopBackend("wayland", "COSMIC"); !strings.Contains(why, "COSMIC") {
+	if _, why := desktopBackend("wayland", "niri"); !strings.Contains(why, "niri") {
 		t.Errorf("the reason should name the desktop it saw: %q", why)
 	}
 }
 
 // Setup on Pop!_OS (COSMIC) stopped altogether when whole-desktop sharing could not be used: the rest must go on.
 func TestUnsupportedDesktopDoesNotStopTheDashboardInstall(t *testing.T) {
-	unsupported := func() (string, string) { return desktopBackend("wayland", "COSMIC") }
+	unsupported := func() (string, string) { return desktopBackend("wayland", "niri") }
 	if want, note := desktopWanted(true, unsupported); want || !strings.Contains(note, "skipped") {
 		t.Errorf("want=%v note=%q", want, note)
 	}
@@ -107,5 +107,26 @@ func TestUnsupportedDesktopDoesNotStopTheDashboardInstall(t *testing.T) {
 	}
 	if want, _ := desktopWanted(false, unsupported); want {
 		t.Error("not asked for")
+	}
+}
+
+// COSMIC (Pop!_OS 26.04): wayvnc captures the screen but cannot control it, so the desktop is shared to watch.
+func TestCOSMICDesktopIsViewOnly(t *testing.T) {
+	bin, why := desktopBackend("wayland", "COSMIC")
+	if bin != "wayvnc" || !strings.Contains(why, "watched but not controlled") {
+		t.Errorf("%q %q", bin, why)
+	}
+	if !viewOnlyDesktop("pop:COSMIC") || viewOnlyDesktop("Hyprland") {
+		t.Error("view-only is for COSMIC alone")
+	}
+}
+
+func TestEnvValue(t *testing.T) {
+	env := "HOME=/home/u\nXDG_CURRENT_DESKTOP=COSMIC\nWAYLAND_DISPLAY=wayland-1\n"
+	if got := envValue(env, "XDG_CURRENT_DESKTOP"); got != "COSMIC" {
+		t.Errorf("%q", got)
+	}
+	if got := envValue(env, "DISPLAY"); got != "" {
+		t.Errorf("DISPLAY is not WAYLAND_DISPLAY: %q", got)
 	}
 }

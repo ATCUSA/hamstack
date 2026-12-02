@@ -23,3 +23,24 @@ that is not plugged in; doctor (including the old-hamlib check); the group and l
 new login and a restarted service manager; `pat sync`; a GPS (simulated receiver, a real gpsd); packet listen and call against a real Direwolf; the kernel AX.25 stack (only where the kernel has it: run it in a VM); a reboot (services must come back by themselves);
 and the interface driven through tmux. The first run downloads images and builds Mercury, so it takes
 several minutes; later runs reuse the instances and take about six.
+
+## Pop!_OS 26.04 (COSMIC) in a VM
+
+Containers have no desktop session, so COSMIC, whole-desktop sharing and a desktop's first run are tested in a VM:
+
+    scripts/popos-vm.sh up        # build it once (OpenTofu makes the VM, Ansible makes it Pop!_OS), snapshot "clean"
+    scripts/popos-vm.sh reset     # back to the clean snapshot, in seconds: before or after every test
+    scripts/popos-vm.sh push      # put ./bin/hamstack into it
+    scripts/popos-vm.sh ssh       # a shell as tester (or: ssh CMD)
+    scripts/popos-vm.sh screen    # its desktop, through incus console
+    scripts/popos-vm.sh clone 2   # another VM from the clean snapshot (copy-on-write)
+    scripts/popos-vm.sh destroy   # remove it, its snapshots and clones
+    scripts/incus-test.sh --distro popos --only nopat,tui   # the container scenarios, in the VM
+
+It needs incus, OpenTofu and Ansible (`mise install` gets the last two at the versions in `mise.toml`). The VM is Ubuntu 26.04 (Pop!_OS's base) made Pop!_OS by `scripts/popos-vm/playbook.yml`: Pop's repositories,
+verified against their signing key and pinned as Pop!_OS pins them, then `pop-desktop` and COSMIC without recommended
+packages, logged in to COSMIC at boot as the test account. Nothing is built from source in it; the tests install
+what they test, and `reset` takes them away. It is not an install from the Pop!_OS ISO (that installer cannot be
+scripted), and it has no radio or sound card. It uses incus's plain Ubuntu image: incus 7.5.1 reboots its cloud VM
+images in a loop (fixed upstream in lxc/incus PR #4087). `incus-test.sh --cleanup` leaves it alone, and `--fresh`
+restores its clean snapshot instead of deleting it.

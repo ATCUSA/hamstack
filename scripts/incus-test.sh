@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if [ "$LIST" = 1 ]; then echo "distros: debian fedora arch"; echo "scenarios: $ALL_SCENARIOS"; exit 0; fi
+if [ "$LIST" = 1 ]; then echo "distros: debian fedora arch popos (a VM: scripts/popos-vm.sh up)"; echo "scenarios: $ALL_SCENARIOS"; exit 0; fi
 command -v incus >/dev/null || die "incus is not installed"
 incus version >/dev/null 2>&1 || die "cannot reach the incus server (is it running, and are you in the incus-admin group?)"
 case "$PREFIX" in ""|*[!a-zA-Z0-9-]*) die "the prefix must be letters, digits and dashes";; esac
@@ -49,6 +49,7 @@ image_for() {
     debian) echo "${HAMSTACK_IMAGE_DEBIAN:-images:debian/13}" ;;
     fedora) echo "${HAMSTACK_IMAGE_FEDORA:-images:fedora/45}" ;;
     arch)   echo "${HAMSTACK_IMAGE_ARCH:-images:archlinux}" ;;
+    popos)  echo "a Pop!_OS VM (built by scripts/popos-vm.sh up)" ;;
     *) return 1 ;;
   esac
 }
@@ -58,7 +59,10 @@ name_for() { echo "$PREFIX-$1"; }
 if [ "$CLEANUP" = 1 ]; then
   found=0
   for n in $(incus list -f csv -c n 2>/dev/null); do
-    case "$n" in "$PREFIX"-*) echo "deleting $n"; incus delete -f "$n"; found=1 ;; esac
+    case "$n" in
+      "$PREFIX"-popos*) echo "keeping $n (a VM: scripts/popos-vm.sh destroy removes it)" ;;
+      "$PREFIX"-*) echo "deleting $n"; incus delete -f "$n"; found=1 ;;
+    esac
   done
   [ "$found" = 0 ] && echo "no instances named $PREFIX-* to delete"
   exit 0
@@ -66,7 +70,7 @@ fi
 
 # --- what to run ---------------------------------------------------------------------------------------
 IFS=',' read -ra DISTRO_LIST <<<"$DISTROS"
-for d in "${DISTRO_LIST[@]}"; do image_for "$d" >/dev/null || die "unknown distribution $d (debian, fedora, arch)"; done
+for d in "${DISTRO_LIST[@]}"; do image_for "$d" >/dev/null || die "unknown distribution $d (debian, fedora, arch, popos)"; done
 if [ -n "$ONLY" ]; then IFS=',' read -ra SCEN <<<"$ONLY"; else read -ra SCEN <<<"$ALL_SCENARIOS"; fi
 for s in "${SCEN[@]}"; do case " $ALL_SCENARIOS " in *" $s "*) ;; *) die "unknown scenario $s (see --list)";; esac; done
 DO_REBOOT=0; RUN=()
@@ -99,7 +103,7 @@ wait_ready() {  # the instance has systemd up and a working network
 prepare() {  # packages, the unprivileged user, lingering
   local n="$1" d="$2"
   case "$d" in
-    debian) inst_exec "$n" sh -c 'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo ca-certificates curl iproute2 python3 >/dev/null 2>&1' ;;
+    debian|popos) inst_exec "$n" sh -c 'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo ca-certificates curl iproute2 python3 >/dev/null 2>&1' ;;
     fedora) inst_exec "$n" sh -c 'dnf install -y -q sudo ca-certificates iproute python3 >/dev/null 2>&1' ;;
     arch)   inst_exec "$n" sh -c 'pacman -Sy --noconfirm --needed sudo ca-certificates iproute2 python >/dev/null 2>&1' ;;
   esac
@@ -140,8 +144,14 @@ run_distro() {
   local log="$OUT/$d.log"
   {
     echo "### $d ($n)"
-    if [ "$FRESH" = 1 ] && incus info "$n" >/dev/null 2>&1; then echo "removing the old instance"; incus delete -f "$n"; fi
-    if ! incus info "$n" >/dev/null 2>&1; then
+    if [ "$d" = popos ]; then
+      # A VM built by scripts/popos-vm.sh: never deleted or created here; --fresh means back to its clean snapshot.
+      incus info "$n" >/dev/null 2>&1 || { echo "FAIL: no $n: build it with scripts/popos-vm.sh up"; exit 1; }
+      if [ "$FRESH" = 1 ]; then echo "back to the clean snapshot"; incus stop -f "$n" >/dev/null 2>&1; incus snapshot restore "$n" clean; fi
+      incus start "$n" >/dev/null 2>&1
+    elif [ "$FRESH" = 1 ] && incus info "$n" >/dev/null 2>&1; then echo "removing the old instance"; incus delete -f "$n"; fi
+    if [ "$d" = popos ]; then :
+    elif ! incus info "$n" >/dev/null 2>&1; then
       echo "creating $n from $(image_for "$d")"
       incus launch "$(image_for "$d")" "$n" || { echo "FAIL: could not create the instance"; exit 1; }
     else

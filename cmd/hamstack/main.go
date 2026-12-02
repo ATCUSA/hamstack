@@ -42,7 +42,7 @@ Usage:
   hamstack rigs                      your radios and how each is wired up
   hamstack rig add ID --profile P [--modem mercury|data2g|ardopcf|direwolf] [--bands hf,vhf] [--cat DEVICE] [--audio CARD]
   hamstack rig remove|enable|disable|identify ID    identify = find its USB devices by unplug/replug
-  hamstack rig set ID KEY VALUE      keys: name, profile, modem, alt (other HF modems to switch to), bands, baud, cat, audio
+  hamstack rig set ID KEY VALUE      keys: name, profile, modem, alt (other HF modems to switch to), bands, baud, cat, audio (a card, or an ALSA device: plughw:CARD=X,DEV=1)
   hamstack rig switch ID MODEM       run another of the rig's HF modems instead (stops the one it runs)
   hamstack rig profiles ID           the radio settings profile each program gets, and the radio's profiles
   hamstack audio level|device|test RIG   receive level and what to change; the shared card's device; a sharing check

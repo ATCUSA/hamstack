@@ -116,7 +116,11 @@ const ipcBase = 0x48530000
 // of two rigs apart); cardID is its ALSA card id.
 func SharedConfig(rigID, rigName, cardID string, index int, c CardCaps) string {
 	dev := SharedDevice(rigID)
-	hw := fmt.Sprintf("hw:CARD=%s,DEV=0", cardID)
+	// cardID may name the device too ("Loopback,DEV=1"): a rig set to a card's other device shares that one.
+	hw := "hw:CARD=" + cardID
+	if !strings.Contains(cardID, ",DEV=") {
+		hw += ",DEV=0"
+	}
 	name := strings.NewReplacer(`"`, "", `\`, "").Replace(rigName)
 	if name == "" {
 		name = rigID

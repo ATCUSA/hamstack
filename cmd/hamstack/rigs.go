@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -323,6 +324,8 @@ func setRigField(r *config.Rig, key, value string) error {
 	case "audio":
 		if value == "auto" || value == "" {
 			r.Audio, r.AudioUSB = "", ""
+		} else if !alsaName.MatchString(value) {
+			return fmt.Errorf("%q is not a sound card: give its name from hamstack audio (USB, CODEC), or an ALSA device such as plughw:CARD=Loopback,DEV=1", value)
 		} else {
 			r.Audio, r.AudioUSB = value, ""
 			// A USB card is followed by its identity too: card ids are handed out in plug-in order and can swap.
@@ -798,3 +801,6 @@ func onOffValue(v string) (bool, error) {
 	}
 	return false, fmt.Errorf("%q is not on or off", v)
 }
+
+// alsaName is a card id or an ALSA device name; it is written into modem configs, so nothing else gets in.
+var alsaName = regexp.MustCompile(`^[A-Za-z0-9_.,:=-]{1,64}$`)

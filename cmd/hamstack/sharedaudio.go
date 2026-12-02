@@ -38,7 +38,12 @@ func sharedAudio(rig config.Rig, dev string) (device, env string, err error) {
 		return "", "", fmt.Errorf("the sound card %q is not one hamstack can share", dev)
 	}
 	index := (rig.ArqPort - config.ArqPortBase) / config.ArqPortStep
-	env, err = audio.WriteShared(sharedAudioDir(), rig.ID, audio.SharedConfig(rig.ID, rig.Name, card, index, audio.Caps(card)))
+	cardDev := card
+	if _, d, ok := strings.Cut(dev, ",DEV="); ok {
+		num, _, _ := strings.Cut(d, ",")
+		cardDev += ",DEV=" + num
+	}
+	env, err = audio.WriteShared(sharedAudioDir(), rig.ID, audio.SharedConfig(rig.ID, rig.Name, cardDev, index, audio.Caps(card)))
 	if err != nil {
 		return "", "", err
 	}

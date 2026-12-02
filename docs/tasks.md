@@ -84,10 +84,13 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
     turning itself off after a while (detailed rig-control logs fill the journal). Each program's flag to be checked.
   - [ ] The report lists the log files of programs shown in the browser (fldigi, WSJT-X keep their own).
 - [ ] **A simulated radio for testing modems without one (owner, 2026-12-02).** Rig control is covered: hamlib's dummy
-  rig (the "No radio" profile) answers frequency, mode and PTT. Audio is the gap. Plan: the kernel's ALSA loopback
-  (`snd-aloop`) gives cross-wired card pairs, so two rigs on one test machine (or two VMs) hear each other's transmit
-  audio: Data2G to Data2G, ardopcf to ardopcf, Direwolf to Direwolf and Pat through them, with no RF. Test rigs need a
-  profile that uses the loopback card (not null audio). Later: noise and fading on the path for realistic tests.
+  rig answers frequency, mode and PTT. Audio: the kernel's ALSA loopback (`snd-aloop`), one rig on each end.
+  - [x] A rig's sound card can be an ALSA device by name (`hamstack rig set a audio plughw:CARD=Loopback,DEV=1`), and
+    shared listening shares that device (it always took device 0). Scenario `simradio` (the VM): Direwolf to Direwolf
+    both ways, 7/7.
+  - [ ] Data2G to Data2G, ardopcf to ardopcf, Mercury to Mercury, and Pat connecting through them.
+  - [ ] A "Simulated radio" profile and a dashboard way to set up the pair, for trying modems at home.
+  - [ ] Noise and fading on the path, for tests closer to a real band.
 - [x] **Winlink must not block the rest of hamstack (owner, 2026-12-01; built the same day).** Winlink stays the
   default path in the setup menu, but nothing needs it. Found on Pop!_OS 26.04: the dashboard first run stopped at
   "no station", then "not installed: pat", then "units aren't installed", each a manual step. Now:

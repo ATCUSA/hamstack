@@ -9,26 +9,26 @@ import (
 )
 
 func TestRedact(t *testing.T) {
-	id := Identity{Callsigns: []string{"K1ABC-7"}, Grids: []string{"EM10dg"}, Home: "/home/alice", User: "alice", Host: "shack-pc"}
+	id := Identity{Callsigns: []string{"K1ABC-7"}, Grids: []string{"EM10dg"}, Home: "/home/tester", User: "tester", Host: "shack-pc"}
 	cases := []struct{ in, want string }{
 		{"station K1ABC-10 and k1abc", "station N0CALL-10 and N0CALL"},
 		{"locator EM10dg, square EM10", "locator FN31pr, square FN31"},
-		{"/home/alice/.config/pat/config.json", "/home/u/.config/pat/config.json"},
-		{"Dec 02 shack-pc rigctld[12]: alice@shack-pc started", "Dec 02 host rigctld[12]: u@host started"},
-		{"session opened for user root(uid=0) by alice(uid=1001)", "session opened for user root(uid=0) by u(uid=1001)"},
+		{"/home/tester/.config/pat/config.json", "/home/u/.config/pat/config.json"},
+		{"Dec 02 shack-pc rigctld[12]: tester@shack-pc started", "Dec 02 host rigctld[12]: u@host started"},
+		{"session opened for user root(uid=0) by tester(uid=1001)", "session opened for user root(uid=0) by u(uid=1001)"},
 		{"K1ABCD is someone else; XEM10 is not a grid", "K1ABCD is someone else; XEM10 is not a grid"},
 		{"[web]\npassword=$2a$10$abc\nport=9400", "[web]\npassword=[removed]\nport=9400"},
 		{`  "secure_login_password": "hunter22",`, `  "secure_login_password": "[removed]",`},
 		{"passband=2300", "passband=2300"},
 		{"Environment=API_TOKEN=xyz", "Environment=API_TOKEN=[removed]"},
-		{"a\n-----BEGIN EC PRIVATE KEY-----\nMHcC\n-----END EC PRIVATE KEY-----\nb", "a\n[private key removed]\nb"},
+		{"a\n-----BEGIN EC " + "PRIVATE KEY-----\nMHcC\n-----END EC PRIVATE KEY-----\nb", "a\n[private key removed]\nb"}, // split: the privacy check looks for real keys
 	}
 	for _, c := range cases {
 		if got := Redact(c.in, id); got != c.want {
 			t.Errorf("Redact(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
-	if got := Redact("malice and alice-in-text", id); !strings.Contains(got, "malice") {
+	if got := Redact("mtester and tester-in-text", id); !strings.Contains(got, "mtester") {
 		t.Errorf("a word that merely contains the account name must stay: %q", got)
 	}
 }

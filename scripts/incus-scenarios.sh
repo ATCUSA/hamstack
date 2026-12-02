@@ -859,6 +859,44 @@ sc_nopat() {
   reset
 }
 
+# A simulated radio link: two rigs on hamlib's dummy radio, wired to each other through the kernel's ALSA loopback
+# card (what one plays, the other hears), so a modem pair is tested with nothing transmitted. Needs its own kernel:
+# runs in the Pop!_OS VM; a container shares the host's kernel and cannot load the module, so it is skipped there.
+sc_simradio() {
+  reset
+  sudo modprobe snd-aloop pcm_substreams=1 2>/dev/null
+  if ! grep -q Loopback /proc/asound/cards 2>/dev/null; then
+    echo "SKIP: simulated radio (no ALSA loopback card: a container cannot load snd-aloop; run it in the VM)"
+    return
+  fi
+  hamstack install direwolf hamlib --yes </dev/null >/tmp/hamstack-sim-install.log 2>&1
+  eq "Direwolf and hamlib install" "$?" 0
+  mkdir -p ~/.config/hamstack/profiles
+  echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}, "notes": "For tests: nothing is transmitted."}' >~/.config/hamstack/profiles/simradio.json
+  hamstack station add home --callsign K0TEST >/dev/null 2>&1
+  hamstack pat off >/dev/null 2>&1
+  hamstack rig add a --profile simradio --modem direwolf --bands vhf >/dev/null 2>&1
+  hamstack rig add b --profile simradio --modem direwolf --bands vhf >/dev/null 2>&1
+  check "a rig takes an ALSA device by name" hamstack rig set a audio plughw:CARD=Loopback,DEV=0
+  check "and the other rig the loopback's other end" hamstack rig set b audio plughw:CARD=Loopback,DEV=1
+  expect_out "a device name with anything else in it is refused" "is not a sound card" hamstack rig set a audio $'plughw:0\nPTT RIG'
+  hamstack start >/tmp/hamstack-sim-start.log 2>&1
+  local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-direwolf@a hamstack-direwolf@b && break; sleep 1; done
+  eq "both Direwolfs run, each listening through its rig's shared device" "$(systemctl --user is-active hamstack-direwolf@a hamstack-direwolf@b | sort -u)" active
+  sleep 3
+  (timeout 20 hamstack packet listen --rig b >/tmp/hamstack-sim-b.txt 2>&1 &)
+  sleep 3
+  timeout 8 hamstack packet call K0EOC --rig a </dev/null >/dev/null 2>&1
+  sleep 3
+  check "rig b hears rig a's call over the simulated link" grep -q "Fm K0TEST To K0EOC <SABM" /tmp/hamstack-sim-b.txt
+  (timeout 20 hamstack packet listen --rig a >/tmp/hamstack-sim-a.txt 2>&1 &)
+  sleep 3
+  timeout 8 hamstack packet call N0CALL --rig b </dev/null >/dev/null 2>&1
+  sleep 3
+  check "and rig a hears rig b" grep -q "Fm K0TEST To N0CALL <SABM" /tmp/hamstack-sim-a.txt
+  hamstack stop >/dev/null 2>&1
+}
+
 # Moving an account's station into a system install (setup --system --move).
 sc_system_move() {
   need_programs; reset

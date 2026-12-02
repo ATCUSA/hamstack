@@ -43,4 +43,14 @@ packages, logged in to COSMIC at boot as the test account. Nothing is built from
 what they test, and `reset` takes them away. It is not an install from the Pop!_OS ISO (that installer cannot be
 scripted), and it has no radio or sound card. It uses incus's plain Ubuntu image: incus 7.5.1 reboots its cloud VM
 images in a loop (fixed upstream in lxc/incus PR #4087). `incus-test.sh --cleanup` leaves it alone, and `--fresh`
-restores its clean snapshot instead of deleting it.
+restores its clean snapshot instead of deleting it. It does not sleep (an idle desktop would suspend it off the network).
+
+### A simulated radio link
+
+`scripts/incus-test.sh --distro popos --only simradio` tests a modem pair with no radio and nothing transmitted. Two
+rigs use hamlib's dummy radio for rig control and the kernel's ALSA loopback card (`snd-aloop`) for sound, rig `a` on
+`plughw:CARD=Loopback,DEV=0` and rig `b` on `DEV=1`: what one plays, the other hears. Direwolf on each, with shared
+listening on as it is by default; each calls the other with `hamstack packet call` and the other's
+`hamstack packet listen` must show the call. It needs a kernel of its own, so it runs in the VM; in a container it is
+skipped. The audio path is perfect (no noise or fading), so it shows the wiring works, not how a modem copes with a
+real band. Data2G, ardopcf and Mercury pairs are next.

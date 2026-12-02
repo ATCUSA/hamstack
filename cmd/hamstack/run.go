@@ -152,6 +152,11 @@ func resolveAudio(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) stri
 	if prof.Audio.Null {
 		return ""
 	}
+	if strings.Contains(r.Audio, ":") {
+		// An ALSA device named outright ("plughw:CARD=Loopback,DEV=1"): a card whose radio audio is not its first
+		// device, or the kernel's loopback card wiring two test rigs together.
+		return r.Audio
+	}
 	alsa := func(id string) string { return "plughw:CARD=" + id + ",DEV=0" }
 	if r.AudioUSB != "" {
 		var same []usbdev.Sound

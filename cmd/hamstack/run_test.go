@@ -108,4 +108,8 @@ func TestResolveAudio(t *testing.T) {
 	if got := resolveAudio(config.Rig{}, p, twins); strings.Contains(got, "Device") {
 		t.Errorf("two USB sound cards and nothing chosen: must not pick one: %q", got)
 	}
+	// An ALSA device named outright is used as it is.
+	if got := resolveAudio(config.Rig{Audio: "plughw:CARD=Loopback,DEV=1"}, p, twins); got != "plughw:CARD=Loopback,DEV=1" {
+		t.Errorf("an ALSA device: %q", got)
+	}
 }

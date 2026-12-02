@@ -18,7 +18,9 @@
 Kept up to date as we go: what is not working right, what needs verifying, what to improve, and what is planned. Newest
 decisions at the top of each section. Mark done with a date; do not delete history.
 
-## Release of the current version (v0.3.2 tagged and released 2026-12-01 from main at 8722cae: the token-after-limit fix, Pat's settings admin-only, two-path first run, Ragtime, grants and audit log in the dashboard, compose grants, status screen, system install)
+## Release of the current version (v0.3.3 tagged and released 2026-12-02 from main at fb3ea01: Winlink no longer blocks the rest of hamstack, setup --system --move, Ragtime's source build)
+
+Earlier: v0.3.2 tagged and released 2026-12-01 from main at 8722cae: the token-after-limit fix, Pat's settings admin-only, two-path first run, Ragtime, grants and audit log in the dashboard, compose grants, status screen, system install)
 
 Earlier: v0.3.1 tagged and released 2026-12-01 from main at 34b1027: self-update fix, Debian-derivative and Arch install fixes, app folders, dashboard accounts with two-factor, grants, radio locks and the audit log; the `batch` branch holds what comes next)
 

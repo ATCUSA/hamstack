@@ -109,6 +109,28 @@ Every login, lock taken, released, requested, handed over or forced, every trans
 change is appended to `/var/lib/hamstack/audit.log` with the account, time and source address. Admins and owners can
 read it in the dashboard. Station logs for served agencies often need exactly this.
 
+## Spike: the user install under a service account (2026-12-01)
+
+In a throwaway Debian container, a `hamstack` system user (no login shell, home `/var/lib/hamstack`, in the serial
+and audio groups, lingering on) ran the existing user install with no code changes. The `setup` (20/20) and `relay`
+(29/29, accounts, grants and radio locks) scenarios passed, and after a reboot the station came back with nobody
+logged in (`reboot-check` 5/5). Everything hamstack keeps per user (`~/.config/hamstack`, `~/.local`, the user
+units) simply belongs to that account.
+
+What it shows, seam by seam:
+
+- **Works as is:** config, state, programs and app folders, the user units with lingering, the dashboard with its
+  accounts, grants, locks and audit log.
+- **Needs a decision:** root actions from the dashboard (installs, system updates, reboot) ask for the Linux user's
+  sudo password, and a service account has none; and the local command line, which other Linux users would reach
+  with `sudo -u hamstack hamstack ...` unless a socket is built.
+- **Needs someone's graphical session, so not for a service account:** whole-desktop sharing and the desktop menu
+  launchers. Programs in the browser (their own virtual displays) work.
+- **Not testable in a container:** the sound card. On the EOC computer a person logged in at the desktop may have
+  PipeWire holding the radio's card, which a service account cannot take.
+- **To guard:** a system install must refuse while another account's hamstack units run (in the spike they held the
+  binary and the radios).
+
 ## Phases
 
 1. **App folders** for user installs ([app-folders.md](app-folders.md)): the same layout the system install uses

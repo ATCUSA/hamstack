@@ -195,8 +195,9 @@ func enrollTwoFactor(pwf, name, secret string, in *bufio.Reader, out io.Writer, 
 
 const accessUsage = `usage:
   hamstack dashboard access list                          groups, and what each account and group may operate
-  hamstack dashboard access grant WHO PROFILE operate
-                                                 WHO is an account or @group; PROFILE is rig:ID, station:ID or * (all)
+  hamstack dashboard access grant WHO PROFILE operate|compose
+                                                 WHO is an account or @group; PROFILE is rig:ID, station:ID or * (all);
+                                                 compose (a station only): read and write its Pat mail, never connect
   hamstack dashboard access revoke WHO PROFILE           take a grant away
   hamstack dashboard access group NAME [ACCOUNT...]      make a group or set its members (none: remove it and its grants)
 

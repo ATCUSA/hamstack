@@ -64,7 +64,11 @@ Grants), or from the station computer with `hamstack dashboard access`:
     hamstack dashboard access grant k0club station:k0test operate   # its Pat page (with the rigs Pat uses)
     hamstack dashboard access list
 
-A profile is `rig:ID`, `station:ID`, or `*` for everything. "Operate" is what can make the radio transmit: rig control
+A profile is `rig:ID`, `station:ID`, or `*` for everything. **compose**, for a station only, lets a member read and
+write that station's Winlink mail in Pat's page (and use its forms) without connecting, and takes no radio; it is
+granted the same way (`... grant k0club station:k0test compose`). Pat's own settings page and its settings API hold
+the station's Winlink password, so they are for admin and owner accounts only, whatever the grants. Only
+connecting (and Pat's "QSY", which tunes the radio) takes the radios' locks; reading mail does not. "Operate" is what can make the radio transmit: rig control
 (frequency, mode, tune), starting and stopping a rig's services, ardopcf's screen, Data2G's page for that rig, and
 Pat's page (which needs the station and every rig with a modem, since Pat connects through any of them), and
 xara's screen for that rig. A radio program (WSJT-X, JS8Call, fldigi) needs it

@@ -68,14 +68,18 @@ type Grant struct {
 	Level   Access `json:"level"`
 }
 
-// Access is what a grant allows on its profile. "view" is what every member has; "operate" lets it take the radio:
-// connect, transmit, tune, change frequency, start and stop its modems and programs.
+// Access is what a grant allows on its profile. "view" is what every member has; "compose" (a station only) lets it
+// read and write the station's Winlink mail in Pat without connecting; "operate" lets it take the radio: connect,
+// transmit, tune, change frequency, start and stop its modems and programs. Operate includes compose.
 type Access string
 
 const (
 	View    Access = "view"
+	Compose Access = "compose"
 	Operate Access = "operate"
 )
+
+func (l Access) rank() int { return map[Access]int{Compose: 1, Operate: 2}[l] }
 
 // lockAccounts takes the accounts lock, which the dashboard and the command line share (they are separate processes):
 // every change reads the file, edits it and writes it back under it, so two changes at once cannot undo each other.
@@ -358,8 +362,11 @@ var profileName = regexp.MustCompile(`^(\*|(rig|station):[A-Za-z0-9._-]{1,32})$`
 
 // SetGrant gives to (an account, or "@group") access on profile, replacing what it had there.
 func SetGrant(pwFile, to, profile string, level Access) error {
-	if level != Operate {
-		return fmt.Errorf("%q is not an access level to grant: use operate (every member can already view)", level)
+	if level != Operate && level != Compose {
+		return fmt.Errorf("%q is not an access level to grant: use operate, or compose for a station (every member can already view)", level)
+	}
+	if level == Compose && !strings.HasPrefix(profile, "station:") {
+		return fmt.Errorf("compose is for a station (its Pat mail): use station:ID, or operate for a rig")
 	}
 	if !profileName.MatchString(profile) {
 		return fmt.Errorf("%q is not a profile: use rig:ID, station:ID or * (all of them)", profile)
@@ -422,6 +429,11 @@ func SetGroup(pwFile, name string, members []string) error {
 // mayOperate reports whether an account may operate every one of profiles: owners and admins always; a member when a
 // grant to it, or to a group it is in, covers each one ("*" covers all). No profiles affected needs nothing.
 func mayOperate(a Account, groups []Group, grants []Grant, profiles []string) bool {
+	return mayAccess(a, groups, grants, profiles, Operate)
+}
+
+// mayAccess is mayOperate for any access level: a grant of that level or a higher one covers it.
+func mayAccess(a Account, groups []Group, grants []Grant, profiles []string, level Access) bool {
 	if a.Level.AtLeast(Admin) {
 		return true
 	}
@@ -436,7 +448,7 @@ func mayOperate(a Account, groups []Group, grants []Grant, profiles []string) bo
 	}
 	for _, p := range profiles {
 		if !slices.ContainsFunc(grants, func(g Grant) bool {
-			return mine[g.To] && g.Level == Operate && (g.Profile == "*" || g.Profile == p)
+			return mine[g.To] && g.Level.rank() >= level.rank() && (g.Profile == "*" || g.Profile == p)
 		}) {
 			return false
 		}

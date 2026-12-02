@@ -46,6 +46,7 @@ type accountRequest struct {
 	Password string   `json:"password"`
 	Code     string   `json:"code"`
 	To       string   `json:"to"`      // grant, revoke: an account or "@group"
+	Access   Access   `json:"access"`  // grant: operate (the default) or compose
 	Profile  string   `json:"profile"` // grant, revoke: "rig:ID", "station:ID" or "*"
 	Members  []string `json:"members"` // group: its accounts (none removes it)
 	Current  string   `json:"current"` // the person's own password, for every change
@@ -194,7 +195,11 @@ func (s *Server) accountChange(me Account, req accountRequest) (any, error) {
 		switch req.Action {
 		case "grant":
 			to := strings.ToLower(strings.TrimSpace(req.To))
-			return to + " may now operate " + req.Profile + ".", SetGrant(pwf, to, req.Profile, Operate)
+			level := req.Access
+			if level == "" {
+				level = Operate
+			}
+			return to + " may now " + string(level) + " " + req.Profile + ".", SetGrant(pwf, to, req.Profile, level)
 		case "revoke":
 			to := strings.ToLower(strings.TrimSpace(req.To))
 			return to + "'s grant on " + req.Profile + " is taken away (open screens close within seconds).", RemoveGrant(pwf, to, req.Profile)

@@ -565,7 +565,7 @@ func (webBackend) ModemPages() []web.ModemPage {
 	if st, ok := cfg.ActiveStation(); ok && cfg.PatRelayed() {
 		if _, p, err := net.SplitHostPort(st.HTTPAddr); err == nil {
 			if n, err := strconv.Atoi(p); err == nil {
-				out = append(out, web.ModemPage{Name: "pat", Title: "Pat (" + st.Callsign + ")", Port: config.PatPagePort(n), Target: n, Profiles: append([]string{"station:" + st.ID}, patLockRigs(cfg)...)})
+				out = append(out, web.ModemPage{Name: "pat", Title: "Pat (" + st.Callsign + ")", Port: config.PatPagePort(n), Target: n, Profiles: append([]string{"station:" + st.ID}, patLockRigs(cfg)...), Pat: true})
 			}
 		}
 	}

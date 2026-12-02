@@ -166,3 +166,75 @@ func TestWithoutCookie(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// Pat's page through the dashboard: mail with a compose grant and no radio taken; connecting with operate, which
+// takes the radios; Pat's settings (they hold the Winlink password) for admins and owners only.
+func TestPatPageTellsMailFromConnectingFromSettings(t *testing.T) {
+	pat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "PAT "+r.URL.Path) }))
+	defer pat.Close()
+	port := pat.Listener.Addr().(*net.TCPAddr).Port
+	s, _, pwf := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
+	page := ModemPage{Name: "pat", Title: "Pat (K0TEST)", Target: port, Profiles: []string{"station:k0test", "rig:hf"}, Pat: true}
+	h := s.pageRelay(page, "443")
+	login := func(name string) *http.Cookie {
+		tok := name + "-cookie"
+		all, _ := LoadAccounts(pwf)
+		s.mu.Lock()
+		s.sessions[hashToken(tok)] = time.Now().Add(time.Hour)
+		for _, a := range all {
+			if a.Name == name {
+				s.who[hashToken(tok)] = loginOf{Name: name, Print: a.print()}
+			}
+		}
+		s.mu.Unlock()
+		return &http.Cookie{Name: cookieName, Value: tok}
+	}
+	do := func(c *http.Cookie, path string) int {
+		req := httptest.NewRequest("GET", "https://127.0.0.1:9080"+path, nil)
+		req.AddCookie(c)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	member, admin := login("k0club"), login("k1abc")
+	if got := do(member, "/api/mailbox/in"); got != http.StatusForbidden {
+		t.Errorf("no grant, no mail: %d", got)
+	}
+	if err := SetGrant(pwf, "k0club", "station:k0test", Compose); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]int{"/api/mailbox/in": 200, "/ui": 200, "/ws": 200, "/api/connect": 403, "/api/qsy": 403, "/api/config": 403, "/ui/config": 403} {
+		if path == "/ws" {
+			continue // a plain GET to /ws is just a page here
+		}
+		if got := do(member, path); got != want {
+			t.Errorf("compose %s: %d, want %d", path, got, want)
+		}
+	}
+	s.lockMu.Lock()
+	held := len(s.locks)
+	s.lockMu.Unlock()
+	if held != 0 {
+		t.Error("reading mail takes no radio")
+	}
+	_ = SetGrant(pwf, "k0club", "station:k0test", Operate)
+	_ = SetGrant(pwf, "k0club", "rig:hf", Operate)
+	if got := do(member, "/api/connect"); got != 200 {
+		t.Errorf("operate connects: %d", got)
+	}
+	if got := do(member, "/api/config"); got != 403 {
+		t.Errorf("but never reads Pat's settings, Winlink password and all: %d", got)
+	}
+	s.lockMu.Lock()
+	l := s.locks["hf"]
+	s.lockMu.Unlock()
+	if l == nil || l.Holder != "k0club" {
+		t.Errorf("connecting takes the radio: %+v", l)
+	}
+	if got := do(admin, "/api/config"); got == 403 {
+		t.Error("an admin reaches Pat's settings")
+	}
+	if err := SetGrant(pwf, "k0club", "rig:hf", Compose); err == nil {
+		t.Error("compose is for a station")
+	}
+}

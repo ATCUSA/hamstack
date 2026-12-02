@@ -33,6 +33,9 @@ type ModemPage struct {
 	// Profiles are what the page operates: a member needs a grant on each, and the page takes the locks of the rigs
 	// among them. Pat's are its station and every rig it can connect through; a modem's, its rig.
 	Profiles []string
+	// Pat is Pat's page, whose requests are told apart (patNeed): reading and writing mail, connecting, and Pat's own
+	// settings, which hold the Winlink password.
+	Pat bool
 }
 
 // ModemPages is implemented by a backend whose modems have pages to serve this way.
@@ -112,18 +115,25 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 		}
 		lockRigs := profiles
 		a := s.accountOf(r)
-		if err := s.allowed(pageRule, r, a); err != nil {
+		need := needOperate
+		if p.Pat {
+			need = patNeed(r.URL.Path)
+		}
+		if err := s.pageAllowed(a, r, need, pageRule, profiles); err != nil {
 			var locked *LockedError
-			if errors.As(err, &locked) {
+			switch {
+			case errors.As(err, &locked):
+				http.Error(w, p.Title+": "+err.Error(), http.StatusConflict)
+			default:
+				http.Error(w, p.Title+": "+err.Error(), http.StatusForbidden)
+			}
+			return
+		}
+		if need == needOperate {
+			if err := s.takeLocks(a, lockRigs); err != nil { // what can transmit takes the radios; reading mail does not
 				http.Error(w, p.Title+": "+err.Error(), http.StatusConflict)
 				return
 			}
-			http.Error(w, p.Title+"'s page can make the radio transmit: "+err.Error(), http.StatusForbidden)
-			return
-		}
-		if err := s.takeLocks(a, lockRigs); err != nil {
-			http.Error(w, p.Title+": "+err.Error(), http.StatusConflict)
-			return
 		}
 		if (r.Method != http.MethodGet && r.Method != http.MethodHead || isUpgrade(r)) && (!sameOrigin(r) || isUpgrade(r) && r.Header.Get("Origin") == "") {
 			http.Error(w, "cross-origin request refused", http.StatusForbidden)
@@ -133,6 +143,9 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			// Through the dashboard's own relay, so the socket closes when the login ends.
 			still := func() bool {
 				a := s.accountOf(r)
+				if need != needOperate { // Pat's status feed: what reading the mail needs, checked again
+					return s.pageAllowed(a, r, need, pageRule, profiles) == nil && samePage()
+				}
 				return s.allowed(pageRule, r, a) == nil && s.holdsAll(a, lockRigs) && samePage() // never takes a rig back
 			}
 			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutCookie(r.Header.Get("Cookie"), cookieName))
@@ -199,4 +212,56 @@ func (s *Server) pageRelays(ctx context.Context, host, dashPort string, tlsCfg *
 			follow()
 		}
 	}
+}
+
+// What a page request needs.
+const (
+	needOperate = iota // can make the radio transmit: a grant to operate every profile, and the rigs' locks
+	needMail           // Pat's mail and status: a grant to compose (or operate) on the station
+	needAdmin          // Pat's own settings, which hold the Winlink password: an admin or owner account
+)
+
+// patNeed tells Pat's requests apart by their path (Pat's api/api.go and web/web.go).
+func patNeed(path string) int {
+	switch {
+	case path == "/api/connect" || path == "/api/qsy": // connecting transmits; qsy tunes the radio
+		return needOperate
+	case path == "/ui/config" || strings.HasPrefix(path, "/api/config") || path == "/api/reload" ||
+		strings.HasPrefix(path, "/api/winlink-account") || path == "/api/formsUpdate":
+		return needAdmin
+	}
+	return needMail
+}
+
+// pageAllowed checks one page request against what it needs.
+func (s *Server) pageAllowed(a Account, r *http.Request, need int, operate rule, profiles []string) error {
+	switch need {
+	case needAdmin:
+		if !a.Level.AtLeast(Admin) {
+			return fmt.Errorf("Pat's settings hold the station's Winlink password: they are for admin and owner accounts")
+		}
+		return nil
+	case needMail:
+		var stations []string
+		for _, p := range profiles {
+			if strings.HasPrefix(p, "station:") {
+				stations = append(stations, p)
+			}
+		}
+		if len(stations) == 0 {
+			stations = []string{"*"}
+		}
+		groups, grants, err := LoadAccess(s.opt.PasswordFile)
+		if err != nil {
+			s.opt.Logf("dashboard: %v", err)
+		}
+		if !mayAccess(a, groups, grants, stations, Compose) {
+			return fmt.Errorf("the %s account may only watch here: reading and writing the station's mail needs a compose or operate grant on it", a.Name)
+		}
+		return nil
+	}
+	if err := s.allowed(operate, r, a); err != nil {
+		return err
+	}
+	return nil
 }

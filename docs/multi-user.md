@@ -157,7 +157,9 @@ What it shows, seam by seam:
    arguments would allow anything; the account never has general sudo, not even during setup. Still to do: moving
    an existing user install into a system install, and the local socket): `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
    socket for linked Linux users, and moving a user install into it.
-5. **Pat compose-only:** Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow
+5. **Pat compose-only** (built 2026-12-01: the `compose` grant on a station; Pat's requests told apart by path, with
+   `/api/connect` and `/api/qsy` needing operate and taking the rigs' locks, and Pat's settings, which hold the
+   Winlink password, admin-only): Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow
    reading and composing and refuse the calls that connect. Which calls those are has to be checked against Pat's API.
 
 ## Answered (owner, 2026-12-01)

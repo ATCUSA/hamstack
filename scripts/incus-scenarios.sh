@@ -781,6 +781,7 @@ sc_system() {
   wait_active rigctld 20 || true
   fails "it refuses while this account's own hamstack runs" bash -c "hamstack setup --system winlink --yes </dev/null"
   reset
+  local before; before=$(sudo ls /etc/sudoers.d /etc/sysctl.d; sysctl -n net.ipv4.ip_unprivileged_port_start)
   # Not --skip-install: the account installs its own programs, through its root helper (names checked).
   hamstack setup --system winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups </dev/null >/tmp/hamstack-sys.log 2>&1
   eq "setup --system exits 0" "$?" 0
@@ -796,12 +797,19 @@ sc_system() {
   fails "it may not run anything else as root" sudo runuser -u hamstack -- sudo -n true
   sudo runuser -u hamstack -- env HOME=/var/lib/hamstack XDG_RUNTIME_DIR=/run/user/$u /var/lib/hamstack/.local/bin/hamstack install gpsd --force --yes </dev/null >/tmp/hamstack-sys-gpsd.log 2>&1
   eq "it installs a program through the helper" "$?" 0
-  hamstack uninstall --system --remove-data --yes </dev/null >/tmp/hamstack-sys-un.log 2>&1
+  sudo runuser -u hamstack -- env HOME=/var/lib/hamstack XDG_RUNTIME_DIR=/run/user/$u /var/lib/hamstack/.local/bin/hamstack dashboard on --port 443 --yes </dev/null >/tmp/hamstack-sys-web.log 2>&1
+  eq "its dashboard on port 443 (the helper lowers the port limit)" "$(sysctl -n net.ipv4.ip_unprivileged_port_start)" 443
+  sudo runuser -u hamstack -- sh -c 'mkdir -p /var/lib/hamstack/.config/pat && echo "{}" > /var/lib/hamstack/.config/pat/config.json && chmod 600 /var/lib/hamstack/.config/pat/config.json'
+  rm -rf /tmp/hamstack-sys-backup
+  hamstack uninstall --system --backup /tmp/hamstack-sys-backup --remove-data --yes </dev/null >/tmp/hamstack-sys-un.log 2>&1
   eq "uninstall --system exits 0" "$?" 0
   fails "the account is gone" id hamstack
   fails "its home is gone" sudo test -e /var/lib/hamstack
   fails "its rules are gone" sudo test -e /etc/sudoers.d/hamstack-system-hamstack
   fails "its helper is gone" sudo test -e /usr/local/lib/hamstack/hamstack-root
+  expect_out "the backup has Pat's settings, private and the admin's" "^600 $(id -un)$" stat -c '%a %U' /tmp/hamstack-sys-backup/.config/pat/config.json
+  eq "sudoers.d, sysctl.d and the port limit are as they were" "$(sudo ls /etc/sudoers.d /etc/sysctl.d; sysctl -n net.ipv4.ip_unprivileged_port_start)" "$before"
+  rm -rf /tmp/hamstack-sys-backup
 }
 
 # ---------------------------------------------------------------------------------------------------------

@@ -655,3 +655,15 @@ func newCmd(name string, args ...string) *exec.Cmd {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd
 }
+
+// KnownPackages are the distribution packages hamstack's own plans can ask for on a family, beyond the catalog's:
+// build dependencies and the hamlib package. A system install's root helper installs these and the catalog's only.
+func KnownPackages(fam distro.Family) []string {
+	out := append([]string{}, mercuryBuildDeps[fam]...)
+	out = append(out, hamlibBuildDeps[fam]...)
+	out = append(out, direwolfBuildDeps[fam]...)
+	if n := map[distro.Family]string{distro.Arch: "hamlib", distro.Debian: "libhamlib-utils", distro.Fedora: "hamlib"}[fam]; n != "" {
+		out = append(out, n)
+	}
+	return out
+}

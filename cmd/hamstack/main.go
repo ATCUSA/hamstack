@@ -109,6 +109,15 @@ SERVICE is one of: rigctld, mercury, data2g, ardopcf, xara, direwolf, gpsd, pat 
 `
 
 func main() {
+	// A system install's root helper runs as root: nothing else may run before it (it reads no config, no fd, no
+	// environment of the caller's).
+	if len(os.Args) > 1 && os.Args[1] == "root-helper" {
+		if err := cmdRootHelper(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "hamstack root-helper:", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	// First, before anything can start a program: a dashboard job may have passed the sudo password on descriptor 3.
 	// Take it and close the descriptor so that nothing this process starts inherits it (install/sudo.go).
 	if err := takeJobPassword(); err != nil {
@@ -196,8 +205,6 @@ func main() {
 		err = cmdControl(cmd, args)
 	case "linger":
 		err = cmdLinger(args)
-	case "root-helper": // a system install's root helper (run as root through sudo; see roothelper.go)
-		err = cmdRootHelper(args)
 	case "uninstall":
 		err = cmdUninstall(args)
 	case "system":

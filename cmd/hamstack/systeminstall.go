@@ -40,8 +40,9 @@ func nologin() string {
 	return "/usr/sbin/nologin"
 }
 
-// otherHamstacks are the accounts, other than root and the service account, with a hamstack program running: their
-// services hold the radios and ports a system install needs. procDir is /proc (a test gives its own).
+// otherHamstacks are the accounts, other than root and those in allow, with hamstack services running: they hold
+// the radios and ports a system install needs. It reads each process's cgroup (a systemd unit named hamstack-...) and
+// its owner, which anyone may read, unlike another account's program path. procDir is /proc (a test gives its own).
 func otherHamstacks(procDir string, self int, allow ...string) []string {
 	entries, _ := os.ReadDir(procDir)
 	var out []string
@@ -50,8 +51,8 @@ func otherHamstacks(procDir string, self int, allow ...string) []string {
 		if err != nil || pid == self {
 			continue
 		}
-		exe, err := os.Readlink(filepath.Join(procDir, e.Name(), "exe"))
-		if err != nil || filepath.Base(strings.TrimSuffix(exe, " (deleted)")) != "hamstack" {
+		cg, err := os.ReadFile(filepath.Join(procDir, e.Name(), "cgroup"))
+		if err != nil || !strings.Contains(string(cg), "/hamstack-") {
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(procDir, e.Name(), "status"))
@@ -147,7 +148,7 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 	}
 	steps = append(steps, helperRule)
 	script := `u=$(id -u ` + systemUser + `); for i in $(seq 30); do systemctl is-active -q user@$u.service && break; sleep 1; done; ` +
-		`exec runuser -u ` + systemUser + ` -- env HOME=` + systemHome + ` XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus ` +
+		`exec runuser --pty -u ` + systemUser + ` -- env HOME=` + systemHome + ` XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus ` +
 		systemBin + ` setup "$@"`
 	run, err := priv("Set the station up as the "+systemUser+" account (the usual guided setup)", append([]string{"sh", "-c", script, "sh"}, setupArgs...)...)
 	if err != nil {
@@ -192,6 +193,8 @@ func systemUninstallSteps(env install.Env, removeHome bool) ([]install.Step, err
 		return nil, fmt.Errorf("there is no system install here (no %s account)", systemUser)
 	}
 	stop := `u=$(id -u ` + systemUser + `); loginctl disable-linger ` + systemUser + `; systemctl stop user@$u.service 2>/dev/null || true`
+	// Its dashboard's low port, if it had one: its own file, then the system's settings as they are without it.
+	port := `if [ -e ` + systemWebSysctl + ` ]; then rm -f ` + systemWebSysctl + ` && sysctl --system >/dev/null; fi`
 	del := []string{"userdel", systemUser}
 	if removeHome {
 		del = []string{"userdel", "--remove", systemUser}
@@ -203,6 +206,7 @@ func systemUninstallSteps(env install.Env, removeHome bool) ([]install.Step, err
 		opt  bool
 	}{
 		{"Stop the " + systemUser + " account's services and its start at boot", []string{"sh", "-c", stop}, false},
+		{"Remove its dashboard's low-port setting, if it has one (" + systemWebSysctl + ")", []string{"sh", "-c", port}, true},
 		{"Remove its rules and its root helper: " + systemSudoersPrefix + systemUser + ", " + systemHelperRule + ", " + install.RootHelper,
 			[]string{"rm", "-f", systemSudoersPrefix + systemUser, systemHelperRule, systemSetupRule, install.RootHelper}, true},
 		{map[bool]string{true: "Remove the account and its home " + systemHome + " (its settings, mailboxes and logs)", false: "Remove the account (its home " + systemHome + " is kept)"}[removeHome], del, false},
@@ -212,6 +216,13 @@ func systemUninstallSteps(env install.Env, removeHome bool) ([]install.Step, err
 			return nil, err
 		}
 		steps = append(steps, install.Step{Desc: c.desc, Cmd: argv, Optional: c.opt})
+	}
+	if !removeHome { // kept: hand it to root, not to whichever account gets the freed uid next (Pat's settings are in it)
+		argv, err := env.Priv("chown", "-R", "root:root", systemHome)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, install.Step{Desc: "Give the kept " + systemHome + " to root", Cmd: argv})
 	}
 	return steps, nil
 }
@@ -237,25 +248,42 @@ func systemUninstall(a *asker, backup string, removeData, dry, yes bool) error {
 		if err != nil {
 			return err
 		}
-		b, err := backupSteps(systemHome, dir, filepath.Join(systemHome, ".config", "hamstack"), []string{systemHome})
+		b, err := systemBackupSteps(env, dir)
 		if err != nil {
 			return err
 		}
-		// Its files are the service account's: copied as root, then handed to whoever asked for the copy.
-		for i := range b {
-			if len(b[i].Cmd) > 0 {
-				if b[i].Cmd, err = env.Priv(b[i].Cmd...); err != nil {
-					return err
-				}
-			}
-		}
-		me, _ := user.Current()
-		chown, err := env.Priv("chown", "-R", me.Uid+":"+me.Gid, dir)
-		if err != nil {
-			return err
-		}
-		b = append(b, install.Step{Desc: "Make the copy yours", Cmd: chown})
 		steps = append(b, steps...)
 	}
 	return install.Run(steps, install.Options{DryRun: dry, Yes: yes, Notice: "Taking out the system install (the " + systemUser + " service account).\n"})
+}
+
+// systemBackupSteps copy the service account's settings and data to dir, as root (its home is its own, 0700), from
+// the same list a person's backup uses, then hand the copy to whoever asked. A shown cp, so Pat's config (with the
+// Winlink password) is never opened by hamstack.
+func systemBackupSteps(env install.Env, dir string) ([]install.Step, error) {
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return nil, fmt.Errorf("%s already holds files: pick a new or empty folder for the backup", dir)
+	}
+	if strings.HasPrefix(dir+"/", systemHome+"/") {
+		return nil, fmt.Errorf("%s is inside %s, which the uninstall can remove: pick a folder elsewhere", dir, systemHome)
+	}
+	list := append([]string{".config/hamstack"}, backupPaths...)
+	script := "set -e; mkdir -p -m 0700 " + shq(dir) + "; cd " + systemHome + "; for p in " + strings.Join(list, " ") +
+		`; do if [ -e "$p" ]; then cp -a --parents "$p" ` + shq(dir) + `; fi; done`
+	me, err := user.Current()
+	if err != nil {
+		return nil, err
+	}
+	cp, err := env.Priv("sh", "-c", script)
+	if err != nil {
+		return nil, err
+	}
+	chown, err := env.Priv("chown", "-R", me.Uid+":"+me.Gid, dir)
+	if err != nil {
+		return nil, err
+	}
+	return []install.Step{
+		{Desc: "Back up the station's settings and data to " + dir + " (Pat's settings include the Winlink password: keep it private)", Cmd: cp},
+		{Desc: "Make the copy yours", Cmd: chown},
+	}, nil
 }

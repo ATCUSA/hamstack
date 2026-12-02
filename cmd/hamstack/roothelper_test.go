@@ -13,13 +13,14 @@ func TestTheRootHelperBuildsOnlyItsOwnCommands(t *testing.T) {
 		{}, {"rm", "-rf", "/"}, {"pkg-install"}, {"pkg-install", "-o", "APT::Update::Pre-Invoke::=sh"}, {"pkg-install", "--allow-unauthenticated", "x"},
 		{"pkg-install", "a;b"}, {"pkg-install", "a b"}, {"pkg-install", "../x"}, {"pkg-refresh", "extra"},
 		{"web-port", "0"}, {"web-port", "8443"}, {"web-port", "443;x"}, {"web-port"},
+		{"pkg-install", "evil.rpm"}, {"pkg-install", "hamlib-"}, {"pkg-install", "openssh-server"}, // only what hamstack installs
 	} {
 		if _, err := rootHelperCommand(distro.Debian, bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
 	}
-	cmds, err := rootHelperCommand(distro.Debian, []string{"pkg-install", "libhamlib-utils", "qt6-base-dev", "libstdc++6"})
-	if err != nil || strings.Join(cmds[0], " ") != "apt-get install -y libhamlib-utils qt6-base-dev libstdc++6" {
+	cmds, err := rootHelperCommand(distro.Debian, []string{"pkg-install", "libhamlib-utils", "qt6-base-dev"})
+	if err != nil || strings.Join(cmds[0], " ") != "apt-get install -y libhamlib-utils qt6-base-dev" {
 		t.Errorf("%v %v", cmds, err)
 	}
 	if cmds, _ := rootHelperCommand(distro.Arch, []string{"pkg-install", "hamlib"}); cmds[0][0] != "pacman" {

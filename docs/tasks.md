@@ -29,6 +29,9 @@ Before tagging: the owner verifies the "Needs verifying" list below on the Pi; t
 Then: v2 starts as a new sibling project with hamgo staged locally (owner decision), following `docs/architecture/hamgo-and-integrations.md`.
 
 ## Needs verifying (built, never seen working)
+- [ ] (2026-12-01) Ragtime: a real install in a container (x86-64 AppImage unpacked once; a source build on arm64/Fedora/Arch). The dry run found the release and its checksum; the real run was stopped by GitHub's API limit that night.
+- [ ] (2026-12-01) The first run's two paths in a real terminal (unit tests and the `tui` scenario cover the offer and the choices).
+- [ ] (2026-12-01) System install on Arch (`system` scenario): blocked by a package mirror, then by GitHub's API limit; passes on Debian (20/20) and Fedora (19/19 before the limit).
 - [ ] (2026-11-25) On the Pi:
   - "Use on RIG instead of MODEM" on Services.
   - The dashboard-password prompt for console, tune and password changes.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -313,7 +314,10 @@ func systemHelperRefresh(env install.Env, dry, yes bool) error {
 // Winlink password, is copied and never opened), and the account adopts them: paths into the old home are rewritten,
 // the programs this account had installed are installed again for it (theirs pointed at the old home), and its
 // services are written and started.
-func systemMoveSteps(env install.Env, self, oldHome string, programs []string) ([]install.Step, error) {
+// cfgDir is this account's hamstack settings folder (wherever XDG_CONFIG_HOME puts it); files are the other files its
+// settings point at in its home (a custom Pat config, the dashboard's certificate), relative to that home, copied too
+// so that the rewritten paths lead somewhere.
+func systemMoveSteps(env install.Env, self, oldHome, cfgDir string, files, programs []string) ([]install.Step, error) {
 	steps := []install.Step{{Desc: "Stop this account's station: remove its services (its settings and programs stay where they are)",
 		Cmd: []string{self, "units", "remove"}}}
 	acct, err := systemAccountSteps(env, self)
@@ -321,8 +325,12 @@ func systemMoveSteps(env install.Env, self, oldHome string, programs []string) (
 		return nil, err
 	}
 	steps = append(steps, acct...)
-	list := append([]string{".config/hamstack"}, backupPaths...)
-	copyScript := "set -e; cd " + shq(oldHome) + "; for p in " + strings.Join(list, " ") +
+	list := slices.Clone(backupPaths)
+	for _, f := range files {
+		list = append(list, shq(f))
+	}
+	copyScript := "set -e; mkdir -p " + systemHome + "/.config/hamstack; cp -a " + shq(cfgDir) + "/. " + systemHome + "/.config/hamstack/; cd " + shq(oldHome) +
+		"; for p in " + strings.Join(list, " ") +
 		`; do if [ -e "$p" ]; then cp -a --parents "$p" ` + systemHome + `; fi; done; chown -R ` + systemUser + ":" + systemUser + " " + systemHome
 	cp, err := env.Priv("sh", "-c", copyScript)
 	if err != nil {
@@ -432,11 +440,20 @@ func systemMove(dry, yes bool) error {
 	if err != nil {
 		return err
 	}
-	if d, err := config.Dir(); err != nil || !fileExists(filepath.Join(d, "config.json")) {
+	cfgDir, err := config.Dir()
+	if err != nil || !fileExists(filepath.Join(cfgDir, "config.json")) {
 		return fmt.Errorf("there is no hamstack station in this account to move: set the system install up instead (hamstack setup --system winlink)")
 	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	var files []string
+	for _, f := range rehome(&cfg, home, systemHome) { // the files its paths point at, on a copy: adopt rewrites the real one
+		files = append(files, strings.TrimPrefix(f, home+"/"))
+	}
 	progs := movedPrograms(home)
-	steps, err := systemMoveSteps(install.HostEnv(), self, home, progs)
+	steps, err := systemMoveSteps(install.HostEnv(), self, home, cfgDir, files, progs)
 	if err != nil {
 		return err
 	}

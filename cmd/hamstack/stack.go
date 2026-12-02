@@ -411,7 +411,7 @@ func controlQuiet(verb string, ss []units.Service) error {
 	}
 	for _, s := range ss {
 		if svc.Status(s.Unit()).Load == "not-found" {
-			return fmt.Errorf("%s is not installed: run 'hamstack units install' first", s.Name())
+			continue // its unit was left out: its program is missing (warned)
 		}
 		if err := svc.Run(verb, s.Unit()); err != nil {
 			return err
@@ -634,7 +634,9 @@ func cmdControl(verb string, args []string) error {
 	}
 	for _, s := range ss {
 		if svc.Status(s.Unit()).Load == "not-found" {
-			return fmt.Errorf("%s is not installed: run 'hamstack units install' first", s.Name())
+			// Its unit was left out (its program is missing, warned above): the others still start.
+			fmt.Printf("%s %s: skipped (not installed; see the warning)\n", verb, s.Name())
+			continue
 		}
 		if err := svc.Run(verb, s.Unit()); err != nil {
 			return err

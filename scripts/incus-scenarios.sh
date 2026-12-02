@@ -833,11 +833,17 @@ sc_nopat() {
   local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-web.service && break; sleep 1; done
   eq "and runs" "$(systemctl --user is-active hamstack-web.service)" active
   fails "no Pat service without a station" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
+  command -v pat >/dev/null || hamstack install pat --yes </dev/null >/tmp/hamstack-nopat-pat.log 2>&1 # not left by an earlier scenario
   expect_out "a station (its id lowercased) brings Pat in" "Start Pat with" hamstack station add Home --callsign K0TEST
   check "Pat's service is written" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
   hamstack start pat >/dev/null 2>&1
   for i in $(seq 1 20); do systemctl --user is-active -q hamstack-pat.service && break; sleep 1; done
   eq "and Pat runs" "$(systemctl --user is-active hamstack-pat.service)" active
+  # Pat's program gone: start skips Pat and starts the rest.
+  local pb; pb=$(command -v pat); hamstack units remove >/dev/null 2>&1; sudo mv "$pb" "$pb.away"
+  expect_out "a station whose Pat is missing: Pat is skipped" "pat: skipped" hamstack start
+  eq "and the dashboard still runs" "$(systemctl --user is-active hamstack-web.service)" active
+  sudo mv "$pb.away" "$pb"
   reset
 }
 

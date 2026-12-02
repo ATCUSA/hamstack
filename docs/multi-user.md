@@ -155,8 +155,8 @@ What it shows, seam by seam:
    package mirror. Slice 2 built the same day: package installs (setup's and the dashboard's) and the dashboard's low port go
    through a root-owned helper that checks package names, since a sudo rule allowing the package manager with any
    arguments would allow anything; the account never has general sudo, not even during setup. Moving an existing
-   user install into a system install built too (`setup --system --move`). Still to do: the local socket): `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
-   socket for linked Linux users, and moving a user install into it.
+   user install into a system install built too (`setup --system --move`). Still to do: the local socket for linked
+   Linux users.
 5. **Pat compose-only** (built 2026-12-01: the `compose` grant on a station; Pat's requests told apart by path, with
    `/api/connect` and `/api/qsy` needing operate and taking the rigs' locks, and Pat's settings, which hold the
    Winlink password, admin-only): Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow

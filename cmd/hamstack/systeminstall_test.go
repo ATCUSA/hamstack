@@ -94,7 +94,7 @@ func TestSystemMovePlan(t *testing.T) {
 	lookupUser = func(string) (*user.User, error) { return nil, user.UnknownUserError("hamstack") }
 	lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
 	env := install.Env{Distro: distro.Info{ID: "debian", Family: distro.Debian}, Root: true}
-	steps, err := systemMoveSteps(env, "/home/u/.local/bin/hamstack", "/home/u", []string{"pat", "mercury"})
+	steps, err := systemMoveSteps(env, "/home/u/.local/bin/hamstack", "/home/u", "/home/u/settings/hamstack", []string{"certs/station.pem"}, []string{"pat", "mercury"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestSystemMovePlan(t *testing.T) {
 		t.Errorf("this account's station stops first: %s", all[0])
 	}
 	text := strings.Join(all, "\n")
-	for _, want := range []string{"cd '/home/u'", "cp -a --parents", ".config/pat", "chown -R hamstack:hamstack /var/lib/hamstack",
+	for _, want := range []string{"cd '/home/u'", "cp -a --parents", ".config/pat", "cp -a '/home/u/settings/hamstack'/. /var/lib/hamstack/.config/hamstack/", "'certs/station.pem'", "chown -R hamstack:hamstack /var/lib/hamstack",
 		"sh system adopt /home/u", "sh install --yes\n", "sh install --yes pat mercury", "sh units install", "sh start", "sh enable"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the move lacks %q:\n%s", want, text)

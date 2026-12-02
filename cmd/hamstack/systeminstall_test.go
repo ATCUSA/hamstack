@@ -107,7 +107,7 @@ func TestSystemMovePlan(t *testing.T) {
 	}
 	text := strings.Join(all, "\n")
 	for _, want := range []string{"cd '/home/u'", "cp -a --parents", ".config/pat", "chown -R hamstack:hamstack /var/lib/hamstack",
-		"sh system adopt /home/u", "sh install --yes pat mercury", "sh units install", "sh start", "sh enable"} {
+		"sh system adopt /home/u", "sh install --yes\n", "sh install --yes pat mercury", "sh units install", "sh start", "sh enable"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the move lacks %q:\n%s", want, text)
 		}

@@ -334,12 +334,14 @@ func systemMoveSteps(env install.Env, self, oldHome string, programs []string) (
 		args []string
 	}{
 		{"Let the account adopt them: paths into " + oldHome + " now point into " + systemHome, []string{"system", "adopt", oldHome}},
-		{"Install, for the account, the programs this account had installed: " + strings.Join(programs, " "), append([]string{"install", "--yes"}, programs...)},
+		// What the station needs first (an older hamstack kept no record of everything it installed), then the rest.
+		{"Install, for the account, what its station needs", []string{"install", "--yes"}},
+		{"Install, for the account, the other programs this account had installed: " + strings.Join(programs, " "), append([]string{"install", "--yes"}, programs...)},
 		{"Write its services", []string{"units", "install"}},
 		{"Start them", []string{"start"}},
 		{"Start them at boot", []string{"enable"}},
 	} {
-		if c.args[0] == "install" && len(programs) == 0 {
+		if len(c.args) > 2 && c.args[0] == "install" && len(programs) == 0 {
 			continue
 		}
 		st, err := asAccount(env, c.desc, c.args...)

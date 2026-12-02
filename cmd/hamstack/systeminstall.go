@@ -75,6 +75,8 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 		desc string
 		cmd  []string
 	}{
+		// A home kept by an earlier uninstall was handed to root, and useradd leaves an existing home as it is.
+		{"Make its home " + systemHome + " its own", []string{"chown", "-R", systemUser + ":" + systemUser, systemHome}},
 		{"Start its services at boot, with nobody logged in", []string{"loginctl", "enable-linger", systemUser}},
 		{"Copy hamstack into its own programs (so it can update itself): " + systemBin, []string{"sh", "-c",
 			"install -d -o " + systemUser + " -g " + systemUser + " " + systemHome + "/.local " + filepath.Dir(systemBin) + // its folders, not root's
@@ -254,4 +256,24 @@ func systemBackupSteps(env install.Env, dir string) ([]install.Step, error) {
 		{Desc: "Back up the station's settings and data to " + dir + " (Pat's settings include the Winlink password: keep it private)", Cmd: cp},
 		{Desc: "Make the copy yours", Cmd: chown},
 	}, nil
+}
+
+// systemHelperRefresh puts this hamstack in place as a system install's root helper. The helper is a copy taken at
+// setup and stays as it was when the account updates itself, so a program added later is refused until an admin
+// refreshes it: "hamstack system helper", run by an admin with the hamstack to use (the account's own, usually).
+func systemHelperRefresh(env install.Env, dry, yes bool) error {
+	if _, err := user.Lookup(systemUser); err != nil {
+		return fmt.Errorf("there is no system install here (no %s account)", systemUser)
+	}
+	self := systemBin
+	if _, err := os.Stat(self); err != nil {
+		if self, err = os.Executable(); err != nil {
+			return err
+		}
+	}
+	argv, err := env.Priv("install", "-D", "-o", "root", "-g", "root", "-m", "0755", self, install.RootHelper)
+	if err != nil {
+		return err
+	}
+	return install.Run([]install.Step{{Desc: "Refresh the root helper from " + self, Cmd: argv}}, install.Options{DryRun: dry, Yes: yes})
 }

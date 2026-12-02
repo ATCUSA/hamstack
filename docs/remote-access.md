@@ -41,7 +41,8 @@ another account's hamstack is running, and the account gets two narrow sudo rule
 system updates, reboot and shut down (the exact commands `hamstack system allow` writes), and one for a root-owned
 copy of hamstack at `/usr/local/lib/hamstack/hamstack-root` whose `root-helper` installs packages (every name
 checked; nothing else passed through) and lowers the dashboard's port limit. So programs install from setup and from
-the dashboard as for a person. Not part of a system install: whole-desktop sharing and desktop menu entries, which
+the dashboard as for a person. The helper is a copy made at setup: after hamstack updates itself, an admin runs
+`hamstack system helper` to refresh it (until then, a program a newer hamstack added is refused). Not part of a system install: whole-desktop sharing and desktop menu entries, which
 need someone's own login.
 
 ### Accounts and two-factor sign-in

@@ -94,9 +94,12 @@ Usage:
   hamstack enable|disable [SERVICE|all]   start at login on/off
   hamstack logs SERVICE [-f]
   hamstack linger [on|off]           start services at boot, not only at login (needs systemd user lingering)
-  hamstack system [status|check|update|reboot|shutdown|allow|disallow]
+  hamstack system [status|check|update|reboot|shutdown|allow|disallow|helper]
                                      the operating system: updates, restart, power off (shutdown warns first);
                                      'allow' lets the dashboard do the same without a password (a narrow sudoers rule)
+                                     'helper' refreshes a system install's root helper after hamstack updated
+  hamstack setup --system winlink ...      one station for the whole computer, run by a 'hamstack' service account
+  hamstack uninstall --system [--backup DIR] [--remove-data]   take the system install out
   hamstack plugin validate FILE             check a plugin manifest (draft spec, docs/plugins/)
   hamstack launcher [install|remove|list]   menu entries for the dashboard, the terminal interface and each installed program
   hamstack launch PROGRAM [--debug]  start a program with its radio set up; --debug shows what it prints (opens a terminal)

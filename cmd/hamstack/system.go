@@ -392,6 +392,8 @@ func cmdSystem(args []string) error {
 	env := install.HostEnv()
 	a := &asker{in: bufioStdin(), out: os.Stdout}
 	switch sub {
+	case "helper": // a system install: refresh the root-owned helper after hamstack itself was updated
+		return systemHelperRefresh(env, dry, yes)
 	case "status", "check":
 		allowed := sudoAllowedNow()
 		list, note, err := checkSystemUpdates(env, allowed && sub == "check")

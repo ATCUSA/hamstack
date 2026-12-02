@@ -48,6 +48,13 @@ func (c Config) SettingDefaults() []SettingDefault {
 					c.Web.RigTune = false
 				}
 			}},
+		{Key: "status-page", Label: "Status screen without login", Default: "on",
+			IsDefault: func(c Config) bool { return c.Web == nil || On(c.Web.StatusPage, true) },
+			Reset: func(c *Config) {
+				if c.Web != nil {
+					c.Web.StatusPage = nil
+				}
+			}},
 		{Key: "console", Label: "Terminal in the dashboard", Default: "off",
 			IsDefault: func(c Config) bool { return c.Web == nil || !c.Web.Console },
 			Reset: func(c *Config) {

@@ -45,6 +45,8 @@ func ownerOnly(r ManagementRequest) bool {
 			return r.Value != "on"
 		case r.ID == "pat-page" || r.ID == "data2g-page": // off, the page leaves the dashboard's login for the station's own access
 			return r.Value != "on"
+		case r.ID == "status-page": // on, who operates what is shown with no login
+			return r.Value != "off"
 		case r.ID == "expert" || strings.HasSuffix(r.ID, ":ardop-gui") || strings.HasSuffix(r.ID, ":xara-registered"):
 			return r.Value == "on" // turning them off makes nothing more dangerous
 		}

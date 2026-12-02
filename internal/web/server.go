@@ -133,6 +133,7 @@ type Options struct {
 	LockFile         string               // where radio locks are kept across a restart; empty keeps them in memory
 	AuditFile        string               // the audit log (logins, locks, account changes); empty keeps none
 	LockRequestTime  func() time.Duration // how long a holder has to answer a request; 0 or nil is 5 minutes
+	PublicStatus     func() bool          // whether the status screen (no login) is shown; nil is yes
 	Logf             func(format string, args ...any)
 }
 
@@ -262,6 +263,8 @@ func (s *Server) routes() []route {
 		{"GET /login", public, s.loginPage},
 		{"POST /login", public, s.login},
 		{"POST /logout", public, s.logout},
+		{"GET /status", public, s.statusPage}, // read only, and can be turned off (Settings)
+		{"GET /api/status", public, s.statusAPI},
 		{"GET /api/state", view, s.state},
 		{"GET /api/manage", view, s.management},
 		{"POST /api/manage", admin, s.action(s.management)},
@@ -708,6 +711,7 @@ type loginView struct {
 	Next, Error, Name string
 	NoPassword        bool
 	NeedCode          bool // the account has two-factor sign-in: ask for its code
+	Status            bool // the status screen is on: link to it
 }
 
 // secondFactor checks an account's two-factor code, or one of its recovery codes; the caller holds the reserve that
@@ -753,7 +757,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
-	render(w, "login.html", loginView{Next: safeNext(r.URL.Query().Get("next")), NoPassword: readPasswordHash(s.opt.PasswordFile) == ""})
+	render(w, "login.html", loginView{Next: safeNext(r.URL.Query().Get("next")), NoPassword: readPasswordHash(s.opt.PasswordFile) == "", Status: s.statusOn()})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -772,7 +776,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = OwnerName // a station with one person logs in with the password alone, as it always did
 	}
-	view := loginView{Next: next, Name: r.PostForm.Get("name")}
+	view := loginView{Next: next, Name: r.PostForm.Get("name"), Status: s.statusOn()}
 	ip := clientIP(r)
 	ok := false
 	var acct Account

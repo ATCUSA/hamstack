@@ -66,6 +66,11 @@ owner's password keeps working (even when two-factor is required, since the owne
 file) and the other accounts are kept out until it is fixed. Settings' "dashboard password"
 change sets the owner account's password; other accounts change theirs with `hamstack dashboard user password NAME`.
 
+**Status screen.** `https://HOST/status` shows what the station is doing to anyone who can reach the dashboard,
+with no login: each radio's frequency and mode, whether it is transmitting and who operates it, and the services'
+state. Nothing else: no mail, settings, logs or controls. Who can reach it is the dashboard's own access (Network).
+It is on by default; Settings, "Status screen without login" turns it off (turning it back on is owner-only).
+
 **One operator per radio.** On a station with more than one account, the first account to operate a rig from the
 dashboard (rig control, a radio program's screen, the rig's services or modem pages) holds it; anyone else is told
 who has it and can **Request access** from the bar under the page header. The holder sees the request on every page

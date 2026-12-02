@@ -745,6 +745,7 @@ sc_relay() {
   eq "logged in, Pat's page comes through" "$(curl -sk -b "$jar" -o /dev/null -w '%{http_code}' https://127.0.0.1:9080/ui)" 200
   expect_out "and it is Pat's" "Pat" curl -sk -b "$jar" https://127.0.0.1:9080/ui
   expect_out "the Network list shows both ports" "Winlink web UI \(through the dashboard\) +9080" hamstack network
+  expect_out "the status screen needs no login" '"station":' curl -sk https://127.0.0.1:8443/api/status
   # Accounts (docs/multi-user.md): a member logs in by name, sees the station, and changes no settings.
   expect_out "a member account is added" "account k0club added" bash -c "printf 'member-test-pass\n' | hamstack dashboard user add K0CLUB --stdin"
   local mjar; mjar=$(mktemp)

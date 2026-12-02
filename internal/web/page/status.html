@@ -1,0 +1,40 @@
+{{define "status.html"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hamstack: station status</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1 style="display:flex;align-items:center;gap:10px"><img src="/logo.svg" alt="" width="40" height="40" style="border-radius:9px"> <span id="station">Station status</span></h1>
+  <p class="muted"><span id="site"></span> Read only; updated every few seconds. <a href="/login">Log in</a> to operate.</p>
+  <div class="grid" id="rigs"></div>
+  <h2>Services</h2>
+  <div class="card"><table><tbody id="services"></tbody></table></div>
+  <p class="muted" id="at"></p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids) { const e = document.createElement(tag); Object.assign(e, props || {}); for (const k of kids) if (k != null) e.append(k); return e; }
+const mhz = hz => hz ? (hz / 1e6).toFixed(6).replace(/0{1,3}$/, "") + " MHz" : "";
+async function draw() {
+  let v; try { const r = await fetch("/api/status", {cache: "no-store"}); if (!r.ok) throw Error(r.status === 404 ? "The status screen is turned off." : r.statusText); v = await r.json(); }
+  catch (e) { $("at").textContent = e.message; return; }
+  $("station").textContent = (v.station || "Station") + " status";
+  $("site").textContent = v.site ? "At " + v.site + "." : "";
+  $("rigs").replaceChildren(...(v.rigs || []).map(r => el("div", {className: "card"},
+    el("h3", {textContent: r.name || r.id}),
+    el("div", {className: r.online ? "" : "muted", textContent: r.online ? mhz(r.freq) + (r.mode ? " · " + r.mode : "") : "no radio control"}),
+    r.transmitting ? el("div", {className: "warn", textContent: "Transmitting"}) : null,
+    el("div", {className: "muted", textContent: r.operator ? "Operated by " + r.operator : "Free"}))));
+  $("services").replaceChildren(...(v.services || []).map(s => el("tr", {}, el("td", {textContent: s.what || s.name}), el("td", {className: s.state === "running" ? "ok" : "muted", textContent: s.state}))));
+  $("at").textContent = "As of " + new Date(v.at).toLocaleTimeString();
+}
+draw(); setInterval(() => { if (!document.hidden) draw(); }, 5000);
+</script>
+</body>
+</html>{{end}}

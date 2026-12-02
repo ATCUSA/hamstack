@@ -138,7 +138,7 @@ read it in the dashboard. Station logs for served agencies often need exactly th
    They are stored with the dashboard's existing PBKDF2-SHA256 hashing (Go standard library; no auth framework or new
    dependency). A Linux user can still be linked to an account so the local CLI needs no password.
 2. **A request that times out logs the holder out,** and the lock passes to the requester.
-3. **View access needs no login:** a read-only status screen (frequencies, modes, who is operating, service state) is
+3. **View access needs no login** (built 2026-12-01, `/status`, on by default with a Settings switch): a read-only status screen (frequencies, modes, who is operating, service state) is
    open to anyone who can reach the dashboard. Its reach is still set on the Network tab like every other port. It
    shows no mail, settings or logs.
 4. **Two-factor sign-in (TOTP, any authenticator app)** is a setting, off by default. Settings shows it as

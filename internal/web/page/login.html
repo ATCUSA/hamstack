@@ -17,6 +17,7 @@
   <pre>hamstack dashboard password</pre>
   <p class="muted">Then reload this page.</p>
   {{else}}
+  {{if .Status}}<p class="muted"><a href="/status">Station status</a> (no login needed)</p>{{end}}
   <form method="post" action="/login" class="card">
     <input type="hidden" name="next" value="{{.Next}}">
     <label for="name">Name <span class="muted">(leave empty for the station's owner)</span></label>

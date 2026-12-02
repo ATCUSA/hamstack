@@ -165,6 +165,7 @@ func changedServices(before, after config.Config) []string {
 				a.RigTune, b.RigTune = false, false // read each time it is used: nothing to restart
 				a.TwoFactor, b.TwoFactor = false, false
 				a.RequestMinutes, b.RequestMinutes = 0, 0
+				a.StatusPage, b.StatusPage = nil, nil
 				dirty = a != b
 			}
 		case config.GPSD:

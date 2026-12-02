@@ -747,6 +747,8 @@ func (backend) Settings() []tui.Setting {
 		if mins <= 0 {
 			mins = 5
 		}
+		out = append(out, tui.Setting{Key: "status-page", Label: "Status screen without login", Value: onOff(config.On(cfg.Web.StatusPage, true)), Kind: tui.SettingToggle,
+			Hint: "https://HOST/status: frequencies, modes, who operates each radio and the services, read only, for anyone who can reach the dashboard (Network decides who that is); no mail, settings or logs"})
 		out = append(out, tui.Setting{Key: "request-minutes", Label: "Radio request time (minutes)", Value: strconv.Itoa(mins), Kind: tui.SettingText,
 			Hint: "how long the dashboard account operating a radio has to answer someone's request for it; with no answer the radio is handed over and that account logged out"})
 		out = append(out, tui.Setting{Key: "two-factor", Label: "Two-factor sign-in required", Value: onOff(cfg.Web.TwoFactor), Kind: tui.SettingToggle, Hint: hint})
@@ -1012,6 +1014,21 @@ func (backend) SetSetting(key, value string) (string, error) {
 				state = "on"
 			}
 			return "Modem web UI is " + state + " (restart the modem to apply)", nil
+		})
+	case "status-page":
+		return mutateOnly(func(c *config.Config) (string, error) {
+			if c.Web == nil {
+				return "", fmt.Errorf("the dashboard is not set up")
+			}
+			on := !config.On(c.Web.StatusPage, true)
+			if value == "on" || value == "off" {
+				on = value == "on"
+			}
+			c.Web.StatusPage = config.Set(on)
+			if on {
+				return "The status screen is shown at /status, with no login", nil
+			}
+			return "The status screen is off", nil
 		})
 	case "request-minutes":
 		n, err := strconv.Atoi(strings.TrimSpace(value))

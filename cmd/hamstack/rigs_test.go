@@ -201,4 +201,19 @@ func TestSetRigField(t *testing.T) {
 			t.Errorf("%s=%s should be rejected", bad.k, bad.v)
 		}
 	}
+	// Sound: a card, an ALSA device, or for a Data2G rig two named pipes; nothing that could break a config line.
+	d2g := config.Rig{ID: "b", Profile: "dummy", Modem: config.Data2G}
+	for _, v := range []string{"plughw:CARD=Loopback,DEV=1", "pipe:/run/user/1000/b.in,/run/user/1000/b.out"} {
+		if err := setRigField(&d2g, "audio", v); err != nil || d2g.Audio != v {
+			t.Errorf("audio %q: %v (%q)", v, err, d2g.Audio)
+		}
+	}
+	for _, v := range []string{"plughw:0\nPTT RIG", "pipe:/a", "pipe:relative,/b", "pipe:/a b,/c"} {
+		if err := setRigField(&d2g, "audio", v); err == nil {
+			t.Errorf("audio %q should be rejected", v)
+		}
+	}
+	if err := setRigField(&r, "audio", "pipe:/a,/b"); err == nil {
+		t.Error("pipe audio on a rig that does not run Data2G should be rejected")
+	}
 }

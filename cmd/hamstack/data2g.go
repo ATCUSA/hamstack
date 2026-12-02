@@ -231,7 +231,12 @@ func runData2G(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	if rig.SharedAudio {
 		fmt.Fprintf(os.Stderr, "hamstack: rig %s: Data2G picks its sound card through its own device list, so it opens the card directly; shared audio is not used for it yet\n", rig.ID)
 	}
-	if dev := resolveAudio(rig, prof, snap); dev != "" {
+	pipes := ""
+	if dev := resolveAudio(rig, prof, snap); strings.HasPrefix(dev, "pipe:") {
+		// Two named pipes instead of a sound card (Data2G's own --audio-io): two rigs' Data2G wired to each other,
+		// for tests with nothing transmitted.
+		pipes = dev
+	} else if dev != "" {
 		id := strings.TrimPrefix(dev, "plughw:CARD=")
 		id, _, _ = strings.Cut(id, ",")
 		inHints, outHints := data2gHints(id)
@@ -251,6 +256,9 @@ func runData2G(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 		return fmt.Errorf("rig %s: rig control is not running: %w", rig.ID, err)
 	}
 	argv := append([]string{"data2g"}, data2gArgs(cfg, rig, st.Callsign, settings, in, out, cfg.Data2GPageOn())...)
+	if pipes != "" {
+		argv = append(argv, "--audio-io", pipes)
+	}
 	fmt.Fprintf(os.Stderr, "hamstack: rig %s: %s\n", rig.ID, strings.Join(argv, " "))
 	return superviseModem(rig, "data2g", path, argv)
 }

@@ -88,7 +88,10 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - [x] A rig's sound card can be an ALSA device by name (`hamstack rig set a audio plughw:CARD=Loopback,DEV=1`), and
     shared listening shares that device (it always took device 0). Scenario `simradio` (the VM): Direwolf to Direwolf
     both ways, 7/7.
-  - [ ] Data2G to Data2G, ardopcf to ardopcf, Mercury to Mercury, and Pat connecting through them.
+  - [x] Data2G to Data2G, through two named pipes instead of a sound card (Data2G's `--audio-io`; `rig set RIG audio
+    pipe:IN,OUT`, Data2G rigs only): b listens, a connects and sends a line, b receives it. Scenario `data2gpair`:
+    7/7 in the Pop!_OS VM, Debian and Fedora (no kernel module needed).
+  - [ ] ardopcf to ardopcf, Mercury to Mercury (the loopback card, as Direwolf), and Pat connecting through them.
   - [ ] A "Simulated radio" profile and a dashboard way to set up the pair, for trying modems at home.
   - [ ] Noise and fading on the path, for tests closer to a real band.
 - [x] **Winlink must not block the rest of hamstack (owner, 2026-12-01; built the same day).** Winlink stays the

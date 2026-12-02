@@ -324,7 +324,9 @@ func setRigField(r *config.Rig, key, value string) error {
 	case "audio":
 		if value == "auto" || value == "" {
 			r.Audio, r.AudioUSB = "", ""
-		} else if !alsaName.MatchString(value) {
+		} else if strings.HasPrefix(value, "pipe:") && (r.Modem != config.Data2G || !pipeAudio.MatchString(value)) {
+			return fmt.Errorf("pipe audio (pipe:IN,OUT, two named pipes, for tests) is for a Data2G rig only, with two paths: %q", value)
+		} else if !strings.HasPrefix(value, "pipe:") && !alsaName.MatchString(value) {
 			return fmt.Errorf("%q is not a sound card: give its name from hamstack audio (USB, CODEC), or an ALSA device such as plughw:CARD=Loopback,DEV=1", value)
 		} else {
 			r.Audio, r.AudioUSB = value, ""
@@ -804,3 +806,6 @@ func onOffValue(v string) (bool, error) {
 
 // alsaName is a card id or an ALSA device name; it is written into modem configs, so nothing else gets in.
 var alsaName = regexp.MustCompile(`^[A-Za-z0-9_.,:=-]{1,64}$`)
+
+// pipeAudio is Data2G's two named pipes, capture then playback: pipe:/run/user/1000/a.in,/run/user/1000/a.out.
+var pipeAudio = regexp.MustCompile(`^pipe:/[A-Za-z0-9_./-]{1,200},/[A-Za-z0-9_./-]{1,200}$`)

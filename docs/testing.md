@@ -53,4 +53,11 @@ rigs use hamlib's dummy radio for rig control and the kernel's ALSA loopback car
 listening on as it is by default; each calls the other with `hamstack packet call` and the other's
 `hamstack packet listen` must show the call. It needs a kernel of its own, so it runs in the VM; in a container it is
 skipped. The audio path is perfect (no noise or fading), so it shows the wiring works, not how a modem copes with a
-real band. Data2G, ardopcf and Mercury pairs are next.
+real band.
+
+`scripts/incus-test.sh --only data2gpair` (containers and the VM) does the same for Data2G without any sound card:
+Data2G can read and write its audio through two named pipes (its `--audio-io pipe:IN,OUT`), so rig `a` is set to
+`pipe:~/sim/ba,~/sim/ab` and rig `b` to the same pipes the other way round (`hamstack rig set RIG audio pipe:IN,OUT`,
+Data2G rigs only). Rig `b` listens as K0EOC over its VARA-style command port (the one Pat uses), rig `a` connects
+and sends a line on its data port, and `b` must receive it: the call, mode negotiation, data and acknowledgements.
+It needs no kernel module, so it runs on Debian, Fedora and Arch as well. ardopcf and Mercury pairs are next.

@@ -897,6 +897,58 @@ sc_simradio() {
   hamstack stop >/dev/null 2>&1
 }
 
+# A Data2G pair with no sound card: each rig's Data2G reads the other's transmit audio through two named pipes
+# (Data2G's own --audio-io), on hamlib's dummy radio. B listens, A connects and sends a line, B must receive it: the
+# whole link (call, mode negotiation, data, acknowledgements) with nothing transmitted. No kernel module: it runs in
+# the containers too.
+sc_data2gpair() {
+  reset
+  hamstack install data2g hamlib --yes </dev/null >/tmp/hamstack-d2gpair-install.log 2>&1
+  eq "Data2G and hamlib install" "$?" 0
+  mkdir -p ~/.config/hamstack/profiles ~/sim && rm -f ~/sim/ab ~/sim/ba && mkfifo ~/sim/ab ~/sim/ba
+  echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}, "notes": "For tests: nothing is transmitted."}' >~/.config/hamstack/profiles/simradio.json
+  hamstack station add home --callsign K0TEST >/dev/null 2>&1
+  hamstack pat off >/dev/null 2>&1
+  hamstack rig add a --profile simradio --modem data2g >/dev/null 2>&1
+  hamstack rig add b --profile simradio --modem data2g >/dev/null 2>&1
+  check "a Data2G rig takes two named pipes for its sound" hamstack rig set a audio "pipe:$HOME/sim/ba,$HOME/sim/ab"
+  check "and the other rig their other ends" hamstack rig set b audio "pipe:$HOME/sim/ab,$HOME/sim/ba"
+  expect_out "pipe sound on a rig that does not run Data2G is refused" "for a Data2G rig only" bash -c 'hamstack rig set a modem direwolf >/dev/null 2>&1; hamstack rig set a audio pipe:/x,/y; hamstack rig set a modem data2g >/dev/null 2>&1'
+  hamstack start >/tmp/hamstack-d2gpair-start.log 2>&1
+  local i; for i in $(seq 1 30); do ss -ltn | grep -q ':8310 ' && ss -ltn | grep -q ':8300 ' && break; sleep 1; done
+  eq "both Data2Gs run, on the pipes" "$(systemctl --user is-active hamstack-data2g@a hamstack-data2g@b | sort -u)" active
+  expect_out "Data2G is given the pipes" "audio: in $HOME/sim/ba, out $HOME/sim/ab" journalctl --user -u hamstack-data2g@a -q --no-pager
+  cat >/tmp/d2g-link.py <<'PY'
+# Two Data2G modems on one machine: B listens, A connects, A sends a line, B must receive it.
+import socket, sys, time, select
+a_cmd, b_cmd = int(sys.argv[1]), int(sys.argv[2])
+def conn(p):
+    s = socket.create_connection(("127.0.0.1", p), timeout=5); s.setblocking(False); return s
+def send(s, line): s.sendall((line + "\r").encode())
+A, B = conn(a_cmd), conn(b_cmd)
+send(B, "MYCALL K0EOC"); send(B, "LISTEN ON")
+send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "CONNECT K0TEST K0EOC")
+log = {A: "", B: ""}; names = {A: "A", B: "B"}
+deadline = time.time() + float(sys.argv[3]); ad = bd = None; got = b""
+while time.time() < deadline:
+    socks = [A, B] + [x for x in (ad, bd) if x]
+    r, _, _ = select.select(socks, [], [], 1)
+    for s in r:
+        data = s.recv(4096)
+        if s is bd: got += data; continue
+        if s is ad: continue
+        for line in data.decode(errors="replace").replace("\n", "\r").split("\r"):
+            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {names[s]}: {line.strip()}", flush=True); log[s] += line + "\n"
+    if "CONNECTED" in log[A] and "CONNECTED" in log[B] and ad is None:
+        ad, bd = conn(a_cmd + 1), conn(b_cmd + 1); ad.sendall(b"hello over the simulated link\r\n")
+    if b"hello over the simulated link" in got:
+        print("B RECEIVED:", got.decode(errors="replace").strip()); send(A, "DISCONNECT"); time.sleep(3); sys.exit(0)
+print("NOT RECEIVED; B data so far:", got[:200]); sys.exit(1)
+PY
+  expect_out "b receives what a sends, over a Data2G connection" "B RECEIVED: hello over the simulated link" timeout 150 python3 /tmp/d2g-link.py 8300 8310 120
+  hamstack stop >/dev/null 2>&1
+}
+
 # Moving an account's station into a system install (setup --system --move).
 sc_system_move() {
   need_programs; reset

@@ -1,5 +1,8 @@
 {{define "overview.html"}}{{template "top" .}}
 <div id="attention"></div>
+  <details class="sec" open data-key="open-now"><summary><h2>Open in a new tab</h2><a class="muted" href="/apps">all programs</a></summary>
+    <div class="grid" id="open-now"></div>
+  </details>
 {{template "rig"}}
   <details class="sec" open data-key="glance"><summary><h2>Services at a glance</h2><a class="muted" href="/services">manage</a></summary>
     <div class="grid" id="glance"></div>
@@ -27,7 +30,23 @@ async function attention() {
   box.append(card);
 }
 attention(); setInterval(attention, 300000);
+// Everything that opens in a browser tab, in one place: pages on ports of their own (Pat's, Data2G's), programs
+// shown in the browser that are running, the desktop, and programs with a web page of their own.
+function openLinks(s) {
+  const box = $("open-now"); if (!box) return;
+  const links = [];
+  for (const p of s.pages || []) links.push([p.title + "'s page", "https://" + location.hostname + ":" + p.port + "/", "its own web page, behind this dashboard's login"]);
+  for (const a of (s.apps || []).filter(a => a.running && a.kind === "browser")) links.push([a.title, "/vnc/" + encodeURIComponent(a.name), "running: its window in the browser"]);
+  for (const a of (s.apps || []).filter(a => a.running && a.kind === "web" && a.linkPort)) links.push([a.title, (a.scheme || "http") + "://" + location.hostname + ":" + a.linkPort + "/", "running: its web page"]);
+  if (s.desktopRunning) links.push(["This computer's desktop", "/vnc/desktop", s.desktopNote || "the whole desktop in the browser"]);
+  box.replaceChildren();
+  if (!links.length) { box.append(el("p", {className: "muted"}, document.createTextNode("Nothing to open right now. Programs to show in the browser are on "), el("a", {href: "/apps", textContent: "Apps"}), document.createTextNode("."))); return; }
+  for (const [title, href, what] of links)
+    box.append(el("a", {className: "card app", href, target: "_blank", rel: "noopener", style: "text-decoration:none;color:inherit"},
+      el("h3", {textContent: title + " ↗"}), el("span", {className: "muted", textContent: what})));
+}
 refreshEvery(5000, s => {
+  openLinks(s);
   const box = $("glance"); box.replaceChildren();
   for (const v of s.services || []) {
     box.append(el("a", {className: "card app", href: "/services", style: "text-decoration:none;color:inherit"},

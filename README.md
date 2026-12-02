@@ -333,7 +333,9 @@ when you log out of the dashboard. Without the dashboard, the page listens on th
 Data2G keeps its page locked until it has a password of its own. Set it on the Radios page (Data2G: **Set page password…**, which needs the
 dashboard password again, since the page can change Data2G's settings and key the radio), or with `hamstack data2g password [RIG]` in a terminal.
 It is stored hashed in that rig's `data2g.conf`, and the running service picks it up without a restart. Turning the modem pages on from the
-dashboard (Settings) also needs the dashboard password again.
+dashboard (Settings) also needs the dashboard password again. Until the password is set, the page through the dashboard says so and links to
+the Radios page, where the password dialog opens by itself (Data2G's own locked page names `data2g-web` and `data2g-gui`, which a hamstack
+install does not have).
 
 Tested: the relay in unit tests (logins only, the dashboard's cookie kept from Data2G, writes and WebSocket from another site refused, the
 WebSocket closed at logout); Data2G's page, login and paths read from a running Data2G on a Raspberry Pi.
@@ -372,8 +374,8 @@ dashboard relays noVNC in the browser to it. "Full desktop" shares the computer'
 
 ## Dashboard pages, activity and logs
 
-The dashboard has six pages: **Overview** (the radio cards and a glance at the services), **Radios** (one page per
-radio: its controls, modems, radio setup, sound, Pat, its own switches under **Settings for this radio**, and its
+The dashboard has six pages: **Overview** (what can be opened in a new tab right now: Pat's and Data2G's pages, programs shown in the browser, the shared desktop; then the radio cards and a glance at the services), **Radios** (one page per
+radio: its controls, modems, radio setup, sound (choose the radio's sound card there), Pat, its own switches under **Settings for this radio**, and its
 ports), **Apps** (programs in the browser and the shared desktop; each program's own page has start at login and its
 log), **Services** (every service: state, start/stop/restart, start at login, and a Log button), **Updates** (updates,
 programs, system, maintenance, and the Activity section) and **Settings** (rigs, sites, stations, devices, network,

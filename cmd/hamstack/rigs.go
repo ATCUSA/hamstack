@@ -325,6 +325,14 @@ func setRigField(r *config.Rig, key, value string) error {
 			r.Audio, r.AudioUSB = "", ""
 		} else {
 			r.Audio, r.AudioUSB = value, ""
+			// A USB card is followed by its identity too: card ids are handed out in plug-in order and can swap.
+			if snap, err := scanDevices(); err == nil {
+				for _, c := range snap.Sounds {
+					if strings.EqualFold(c.ID, value) {
+						r.Audio, r.AudioUSB = c.ID, c.USBID()
+					}
+				}
+			}
 		}
 	default:
 		return fmt.Errorf("unknown key %q (name, profile, modem, alt, ardop-gui, xara-gui, xara-registered, xara-monitor, radio-profile, radio-auto-tx, shared-audio, bands, baud, cat, audio)", key)

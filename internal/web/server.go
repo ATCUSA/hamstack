@@ -88,6 +88,13 @@ type State struct {
 	Unused         []Unused         `json:"unused,omitempty"` // installed programs that run as a service but that no rig uses yet
 	Desktop        bool             `json:"desktop"`          // the computer's desktop can be shared
 	DesktopRunning bool             `json:"desktopRunning"`
+	Pages          []PageLink       `json:"pages,omitempty"` // web pages the dashboard serves on ports of their own (Pat's, Data2G's)
+}
+
+// PageLink is a page served on a port of its own: the browser opens https://<the dashboard's host>:Port/.
+type PageLink struct {
+	Title string `json:"title"`
+	Port  int    `json:"port"`
 }
 
 // Unused is a program that is installed and could run as a service, but nothing is set up to run it: it would
@@ -918,7 +925,19 @@ func (s *Server) page(p dashPage) http.HandlerFunc {
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(s.be.State())
+	st := s.be.State()
+	if mp, ok := s.be.(ModemPages); ok {
+		running := map[string]bool{}
+		for _, v := range st.Services {
+			running[v.Name] = v.State == "running"
+		}
+		for _, p := range mp.ModemPages() {
+			if running[p.Name] { // a page whose program is not running would only say it is not answering
+				st.Pages = append(st.Pages, PageLink{Title: p.Title, Port: p.Port})
+			}
+		}
+	}
+	_ = json.NewEncoder(w).Encode(st)
 }
 
 func reply(w http.ResponseWriter, err error) {

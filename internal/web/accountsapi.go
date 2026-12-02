@@ -134,6 +134,8 @@ func (s *Server) accountAction(me Account, req accountRequest) (any, string, err
 		if name == "" {
 			target = me.Name
 		}
+	case "grant", "revoke":
+		target = strings.ToLower(strings.TrimSpace(req.To)) + " " + req.Profile
 	}
 	return res, target, err
 }

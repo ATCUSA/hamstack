@@ -174,7 +174,12 @@ func resolveAudio(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) stri
 			}
 		}
 	}
-	dev, _ := audio.Resolve(prof.Audio.CardHints)
+	dev, found := audio.Resolve(prof.Audio.CardHints)
+	if !found && r.Audio == "" && r.AudioUSB == "" && len(snap.Sounds) == 1 {
+		// Nothing chosen and the radio's model names no card: a radio interface is a USB sound card, and with only
+		// one plugged in, that is it.
+		return alsa(snap.Sounds[0].ID)
+	}
 	return dev
 }
 

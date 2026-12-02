@@ -101,4 +101,11 @@ func TestResolveAudio(t *testing.T) {
 	if got := resolveAudio(config.Rig{AudioUSB: "0d8c:0013"}, p, twins); strings.Contains(got, "Device") {
 		t.Errorf("two identical cards and no serial: must not pick one: %q", got)
 	}
+	// Nothing chosen and no hint found: the only USB sound card is the radio's; with two, no guess.
+	if got := resolveAudio(config.Rig{}, p, one); got != "plughw:CARD=Device,DEV=0" {
+		t.Errorf("the only USB sound card: %q", got)
+	}
+	if got := resolveAudio(config.Rig{}, p, twins); strings.Contains(got, "Device") {
+		t.Errorf("two USB sound cards and nothing chosen: must not pick one: %q", got)
+	}
 }

@@ -419,6 +419,13 @@ func (s *Server) profilesOf(kind, name string) []string {
 	return []string{"*"}
 }
 
+// alsoLoopback says whether a listen host is one address that loopback does not reach (a LAN address), so the server
+// listens on 127.0.0.1 too.
+func alsoLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && !ip.IsLoopback() && !ip.IsUnspecified()
+}
+
 // ListenAndServe serves the dashboard over HTTPS. A renewed certificate is picked up on the next connection,
 // with no restart.
 func (s *Server) ListenAndServe() error {
@@ -439,6 +446,16 @@ func (s *Server) ListenAndServe() error {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go s.pageRelays(ctx, host, port, tlsCfg)
+		if alsoLoopback(host) {
+			// "The network" listens on the LAN address, which loopback does not reach: localhost works too.
+			lo := net.JoinHostPort("127.0.0.1", port)
+			if l, err := net.Listen("tcp", lo); err == nil {
+				s.opt.Logf("dashboard also on https://%s", lo)
+				go func() { _ = srv.ServeTLS(l, "", "") }()
+			} else {
+				s.opt.Logf("dashboard: cannot also listen on %s: %v", lo, err)
+			}
+		}
 	}
 	s.opt.Logf("dashboard on https://%s", s.opt.Addr)
 	return srv.ListenAndServeTLS("", "")

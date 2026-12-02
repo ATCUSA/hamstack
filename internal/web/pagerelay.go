@@ -189,6 +189,11 @@ func (s *Server) pageRelays(ctx context.Context, host, dashPort string, tlsCfg *
 			}
 			running[k] = srv
 			s.opt.Logf("dashboard: %s's page on https://%s", p.Title, srv.Addr)
+			if alsoLoopback(host) { // and on localhost, as the dashboard is
+				if lo, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p.Port))); err == nil {
+					go func() { _ = srv.ServeTLS(lo, "", "") }()
+				}
+			}
 			go func() {
 				if err := srv.ServeTLS(l, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 					s.opt.Logf("dashboard: %s's page: %v", p.Title, err)

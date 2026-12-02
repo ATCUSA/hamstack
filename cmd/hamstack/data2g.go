@@ -243,6 +243,9 @@ func runData2G(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 			os.Exit(exitRadioMissing)
 		}
 		in, out = i, o
+	} else if !prof.Audio.Null {
+		fmt.Fprintf(os.Stderr, "hamstack: rig %s has no sound card for Data2G: choose the radio's sound card in Settings, Rigs (or: hamstack rig set %s audio CARD; hamstack audio lists the cards)\n", rig.ID, rig.ID)
+		os.Exit(exitRadioMissing)
 	}
 	if err := waitPort(rig.RigPort, 15*time.Second); err != nil {
 		return fmt.Errorf("rig %s: rig control is not running: %w", rig.ID, err)

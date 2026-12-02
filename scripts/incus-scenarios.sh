@@ -828,10 +828,14 @@ sc_nopat() {
   hamstack install fldigi --yes </dev/null >/tmp/hamstack-nopat-install.log 2>&1
   eq "fldigi installs with no station" "$?" 0
   expect_out "start with nothing set up says so, and succeeds" "Nothing to start" hamstack start
-  hamstack web on --yes --port 8443 </dev/null >/tmp/hamstack-nopat-web.log 2>&1
+  hamstack web on --yes --port 8443 --access network </dev/null >/tmp/hamstack-nopat-web.log 2>&1
   eq "the dashboard turns on with no station and no Pat" "$?" 0
   local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-web.service && break; sleep 1; done
   eq "and runs" "$(systemctl --user is-active hamstack-web.service)" active
+  local lan; lan=$(ip -4 -o addr show scope global | awk '{sub(/\/.*/, "", $4); print $4; exit}')
+  for i in $(seq 1 10); do curl -sk -o /dev/null "https://127.0.0.1:8443/" && break; sleep 1; done
+  check "on the network, it answers on its LAN address" curl -sk -o /dev/null "https://$lan:8443/"
+  check "and on localhost too" curl -sk -o /dev/null "https://127.0.0.1:8443/"
   fails "no Pat service without a station" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
   command -v pat >/dev/null || hamstack install pat --yes </dev/null >/tmp/hamstack-nopat-pat.log 2>&1 # not left by an earlier scenario
   expect_out "a station (its id lowercased) brings Pat in" "Start Pat with" hamstack station add Home --callsign K0TEST

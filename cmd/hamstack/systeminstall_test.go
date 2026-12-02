@@ -45,12 +45,13 @@ func TestSystemSetupPlan(t *testing.T) {
 	text := strings.Join(all, "\n")
 	for _, want := range []string{"useradd --system --create-home --home-dir /var/lib/hamstack", "--groups dialout,audio hamstack",
 		"loginctl enable-linger hamstack", "install -d -o hamstack -g hamstack /var/lib/hamstack/.local /var/lib/hamstack/.local/bin", "install -o hamstack -g hamstack -m 0755 '/home/u/.local/bin/hamstack' /var/lib/hamstack/.local/bin/hamstack",
-		"visudo -cf", "/etc/sudoers.d/hamstack-setup", "runuser -u hamstack", "setup \"$@\" sh winlink --radio dummy"} {
+		"visudo -cf", "install -D -o root -g root -m 0755 /home/u/.local/bin/hamstack /usr/local/lib/hamstack/hamstack-root",
+		"/etc/sudoers.d/hamstack-helper", "runuser -u hamstack", "setup \"$@\" sh winlink --radio dummy"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the plan lacks %q:\n%s", want, text)
 		}
 	}
-	if !slices.ContainsFunc(steps, func(s install.Step) bool { return s.Cleanup != nil }) {
-		t.Error("the setup-only rule is removed whatever happens (a Cleanup)")
+	if strings.Contains(text, "NOPASSWD: ALL") {
+		t.Error("the account never gets a sudo rule for everything")
 	}
 }

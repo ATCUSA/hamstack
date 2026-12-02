@@ -30,18 +30,19 @@ New setups use a generated self-signed certificate unless a certificate and key 
 
 ### A system install, for a computer several people use
 
-    sudo true && hamstack setup --system winlink      # as an admin with sudo; then the usual guided setup
+    hamstack setup --system winlink                   # as an admin with sudo; then the usual guided setup
     sudo -u hamstack /var/lib/hamstack/.local/bin/hamstack status
     hamstack uninstall --system [--backup DIR] [--remove-data]
 
 The station then belongs to the computer, not to whoever installed it: a `hamstack` service account (no login
 shell, home `/var/lib/hamstack`, in the serial and audio groups) runs it, and its services start at boot with nobody
 logged in. Everyone uses it through the dashboard's accounts. Setup shows every root command first, refuses while
-another account's hamstack is running, and gives the account a sudo rule only for its own system updates, reboot
-and shut down (the one `hamstack system allow` writes); for setup itself it gets a temporary rule to install
-programs, removed when setup ends. Not part of a system install: whole-desktop sharing and desktop menu entries,
-which need someone's own login. Not yet: installing programs from the dashboard as the service account (from the
-station computer, run setup or install as above).
+another account's hamstack is running, and the account gets two narrow sudo rules, never general sudo: one for its
+system updates, reboot and shut down (the exact commands `hamstack system allow` writes), and one for a root-owned
+copy of hamstack at `/usr/local/lib/hamstack/hamstack-root` whose `root-helper` installs packages (every name
+checked; nothing else passed through) and lowers the dashboard's port limit. So programs install from setup and from
+the dashboard as for a person. Not part of a system install: whole-desktop sharing and desktop menu entries, which
+need someone's own login.
 
 ### Accounts and two-factor sign-in
 

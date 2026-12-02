@@ -45,6 +45,9 @@ func sudoPasswordless() bool {
 func needsSudo(steps []install.Step) []string {
 	var out []string
 	for _, s := range steps {
+		if len(s.Cmd) > 2 && s.Cmd[0] == "sudo" && s.Cmd[1] == "-n" && s.Cmd[2] == install.RootHelper {
+			continue // a system install's root helper: allowed without a password
+		}
 		if len(s.Cmd) > 0 && s.Cmd[0] == "sudo" {
 			out = append(out, strings.Join(s.Cmd, " "))
 		}

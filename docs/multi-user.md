@@ -152,8 +152,10 @@ What it shows, seam by seam:
 4. **System install** (slice 1 built 2026-12-01, owner's choices: a service account, narrow sudo rules, and
    `sudo -u hamstack` for the local command line; `hamstack setup --system winlink ...` and
    `hamstack uninstall --system`; container scenario `system` passes on Debian and Fedora; Arch blocked that day by a
-   package mirror. Next: package installs from the dashboard for the service account, through a root-owned helper
-   that checks package names, since a sudo rule allowing the package manager with any arguments would allow anything): `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
+   package mirror. Slice 2 built the same day: package installs (setup's and the dashboard's) and the dashboard's low port go
+   through a root-owned helper that checks package names, since a sudo rule allowing the package manager with any
+   arguments would allow anything; the account never has general sudo, not even during setup. Still to do: moving
+   an existing user install into a system install, and the local socket): `setup --system`, system units under the `hamstack` user, `/etc` and `/var/lib` paths, the local
    socket for linked Linux users, and moving a user install into it.
 5. **Pat compose-only:** Pat's own web page has no accounts. The dashboard already relays it, so the relay would allow
    reading and composing and refuse the calls that connect. Which calls those are has to be checked against Pat's API.

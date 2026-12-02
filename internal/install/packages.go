@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ATCUSA/hamstack/internal/catalog"
@@ -36,6 +38,29 @@ type Env struct {
 	// PkgMissing reports a distribution package the package lists definitely do not have; nil (or false when it
 	// cannot tell) means use the catalog's name. Debian derivatives share Debian's family but not all its packages.
 	PkgMissing func(name string) bool
+	// Helper is the root-owned helper a system install's service account installs packages through (sudo, no
+	// password, that command only); "" uses sudo with the package manager, as a person's install does.
+	Helper string
+}
+
+// RootHelper is where a system install keeps its root-owned copy of hamstack, whose "root-helper" command is the one
+// thing the service account may run as root: package installs (names checked) and the dashboard's low port.
+const RootHelper = "/usr/local/lib/hamstack/hamstack-root"
+
+// helperFor is the root helper when this process is a system install's service account and the helper is in place:
+// owned by root and writable by nobody else (otherwise the account could change what runs as root).
+func helperFor(username string) string {
+	if username != "hamstack" {
+		return ""
+	}
+	fi, err := os.Stat(RootHelper)
+	if err != nil {
+		return ""
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != 0 || fi.Mode().Perm()&0o022 != 0 {
+		return ""
+	}
+	return RootHelper
 }
 
 // HostEnv describes the running system.
@@ -43,6 +68,9 @@ func HostEnv() Env {
 	home, _ := os.UserHomeDir()
 	_, err := exec.LookPath("sudo")
 	e := Env{Distro: distro.Detect(), Home: home, Root: os.Geteuid() == 0, Sudo: err == nil, Arch: runtime.GOARCH, Jobs: runtime.NumCPU()}
+	if u, err := user.Current(); err == nil {
+		e.Helper = helperFor(u.Username)
+	}
 	switch e.Distro.Family {
 	case distro.Debian:
 		e.PkgMissing = aptMissing
@@ -164,6 +192,13 @@ func (e Env) priv(cmd ...string) ([]string, error) {
 
 // pkgInstall returns the privileged commands that install distro packages.
 func (e Env) pkgInstall(pkgs ...string) ([][]string, error) {
+	if e.Helper != "" && !e.Root { // a system install: through its root helper, which checks the names
+		cmds := [][]string{append([]string{"sudo", "-n", e.Helper, "root-helper", "pkg-install"}, pkgs...)}
+		if e.Distro.Family == distro.Debian {
+			cmds = append([][]string{{"sudo", "-n", e.Helper, "root-helper", "pkg-refresh"}}, cmds...)
+		}
+		return cmds, nil
+	}
 	var cmds [][]string
 	switch e.Distro.Family {
 	case distro.Arch:

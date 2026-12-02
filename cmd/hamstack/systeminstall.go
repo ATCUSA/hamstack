@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"slices"
@@ -23,8 +22,9 @@ import (
 const (
 	systemUser = "hamstack"
 	systemHome = "/var/lib/hamstack"
-	// systemSetupRule lets the service account install what setup needs, for as long as setup runs: it has no
-	// password to type. Removed when setup ends, failed or not.
+	// systemHelperRule lets the service account run the root helper, and nothing else, as root.
+	systemHelperRule = "/etc/sudoers.d/hamstack-helper"
+	// systemSetupRule was a setup-time rule of an earlier version; uninstall still removes it if it is there.
 	systemSetupRule = "/etc/sudoers.d/hamstack-setup"
 )
 
@@ -130,23 +130,22 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 		}
 		steps = append(steps, s)
 	}
-	setupRule, err := sudoersFileStep(env, "For setup only: let it install what setup needs (removed when setup ends)", systemSetupRule,
-		"# Written by hamstack setup --system for the time setup runs; removed when it ends.\n"+systemUser+" ALL=(root) NOPASSWD: ALL\n", "system")
+	// Program installs (and the dashboard's low port) go through a root-owned copy of hamstack whose root-helper
+	// command checks what it is asked: the account may run that and nothing else as root.
+	helper, err := priv("Put a root-owned copy of hamstack at "+install.RootHelper+" (its root-helper installs packages, names checked)",
+		"install", "-D", "-o", "root", "-g", "root", "-m", "0755", self, install.RootHelper)
 	if err != nil {
 		return nil, err
 	}
-	rm, err := env.Priv("rm", "-f", systemSetupRule)
+	steps = append(steps, helper)
+	helperRule, err := sudoersFileStep(env, "Let it run that helper, and only that, as root (checked with visudo first)", systemHelperRule,
+		"# Written by hamstack setup --system: the hamstack account installs programs through this helper, which checks\n"+
+			"# every package name. Removed by hamstack uninstall --system.\n"+
+			systemUser+" ALL=(root) NOPASSWD: "+install.RootHelper+" root-helper *\n", "system")
 	if err != nil {
 		return nil, err
 	}
-	setupRule.Cleanup = func() { // whatever happens next, the setup rule does not stay
-		c := exec.Command(rm[0], rm[1:]...)
-		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
-		if err := c.Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "could not remove %s: remove it yourself (sudo rm %s)\n", systemSetupRule, systemSetupRule)
-		}
-	}
-	steps = append(steps, setupRule)
+	steps = append(steps, helperRule)
 	script := `u=$(id -u ` + systemUser + `); for i in $(seq 30); do systemctl is-active -q user@$u.service && break; sleep 1; done; ` +
 		`exec runuser -u ` + systemUser + ` -- env HOME=` + systemHome + ` XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus ` +
 		systemBin + ` setup "$@"`
@@ -204,7 +203,8 @@ func systemUninstallSteps(env install.Env, removeHome bool) ([]install.Step, err
 		opt  bool
 	}{
 		{"Stop the " + systemUser + " account's services and its start at boot", []string{"sh", "-c", stop}, false},
-		{"Remove its rules: " + systemSudoersPrefix + systemUser + ", " + systemSetupRule, []string{"rm", "-f", systemSudoersPrefix + systemUser, systemSetupRule}, true},
+		{"Remove its rules and its root helper: " + systemSudoersPrefix + systemUser + ", " + systemHelperRule + ", " + install.RootHelper,
+			[]string{"rm", "-f", systemSudoersPrefix + systemUser, systemHelperRule, systemSetupRule, install.RootHelper}, true},
 		{map[bool]string{true: "Remove the account and its home " + systemHome + " (its settings, mailboxes and logs)", false: "Remove the account (its home " + systemHome + " is kept)"}[removeHome], del, false},
 	} {
 		argv, err := env.Priv(c.cmd...)

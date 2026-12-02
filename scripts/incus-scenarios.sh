@@ -781,7 +781,7 @@ sc_system() {
   wait_active rigctld 20 || true
   fails "it refuses while this account's own hamstack runs" bash -c "hamstack setup --system winlink --yes </dev/null"
   reset
-  # Not --skip-install: the account installs its own programs, through the setup-only sudo rule.
+  # Not --skip-install: the account installs its own programs, through its root helper (names checked).
   hamstack setup --system winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups </dev/null >/tmp/hamstack-sys.log 2>&1
   eq "setup --system exits 0" "$?" 0
   check "the hamstack account exists" id hamstack
@@ -791,13 +791,17 @@ sc_system() {
   local i; for i in $(seq 1 30); do sudo runuser -u hamstack -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active -q hamstack-rigctld@dummy.service && break; sleep 1; done
   eq "rig control runs as hamstack" "$(sudo runuser -u hamstack -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active hamstack-rigctld@dummy.service)" active
   check "it runs from its own copy of hamstack" sudo test -x /var/lib/hamstack/.local/bin/hamstack
-  fails "the setup-only sudo rule is gone" sudo test -e /etc/sudoers.d/hamstack-setup
-  check "its update-and-restart rule stays" sudo test -e /etc/sudoers.d/hamstack-system-hamstack
+  check "its update-and-restart rule is in place" sudo test -e /etc/sudoers.d/hamstack-system-hamstack
+  expect_out "its root helper is root's" "^0 755" sudo stat -c '%u %a' /usr/local/lib/hamstack/hamstack-root
+  fails "it may not run anything else as root" sudo runuser -u hamstack -- sudo -n true
+  sudo runuser -u hamstack -- env HOME=/var/lib/hamstack XDG_RUNTIME_DIR=/run/user/$u /var/lib/hamstack/.local/bin/hamstack install gpsd --force --yes </dev/null >/tmp/hamstack-sys-gpsd.log 2>&1
+  eq "it installs a program through the helper" "$?" 0
   hamstack uninstall --system --remove-data --yes </dev/null >/tmp/hamstack-sys-un.log 2>&1
   eq "uninstall --system exits 0" "$?" 0
   fails "the account is gone" id hamstack
   fails "its home is gone" sudo test -e /var/lib/hamstack
   fails "its rules are gone" sudo test -e /etc/sudoers.d/hamstack-system-hamstack
+  fails "its helper is gone" sudo test -e /usr/local/lib/hamstack/hamstack-root
 }
 
 # ---------------------------------------------------------------------------------------------------------

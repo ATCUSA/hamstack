@@ -196,6 +196,8 @@ func main() {
 		err = cmdControl(cmd, args)
 	case "linger":
 		err = cmdLinger(args)
+	case "root-helper": // a system install's root helper (run as root through sudo; see roothelper.go)
+		err = cmdRootHelper(args)
 	case "uninstall":
 		err = cmdUninstall(args)
 	case "system":

@@ -290,6 +290,7 @@ func (s *Server) routes() []route {
 		{"GET /api/jobs/{id}", view, s.jobGet},
 		{"POST /api/jobs/{id}/cancel", admin, s.action(s.jobCancel)},
 		{"GET /api/logs/{name}", view, s.logsGet},
+		{"POST /api/report", admin, s.action(s.reportPost)}, // every service's log and config: an admin's
 		{"POST /api/desktop/close", owner, s.action(s.closeDesktop)},
 		{"GET /api/rigs", view, s.rigStates},
 		{"GET /api/radio", view, s.radioData},
@@ -896,7 +897,7 @@ var pagesList = []dashPage{
 	{"/apps", "Apps", "apps.html", ""},
 	{"/services", "Services", "services.html", ""},
 	{"/updates", "Updates", "updates.html", "Updates,Programs,System,Maintenance"},
-	{"/settings", "Settings", "settings.html", "Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,Accounts,GPS,Doctor"},
+	{"/settings", "Settings", "settings.html", "Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,Accounts,GPS,Doctor,Support"},
 }
 
 type navItem struct {

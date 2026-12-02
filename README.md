@@ -374,6 +374,14 @@ dashboard relays noVNC in the browser to it. "Full desktop" shares the computer'
 
 ## Dashboard pages, activity and logs
 
+To report a problem, use the dashboard's Settings, **Support** (describe what happened, choose when, download) or run
+`hamstack report [--since TIME] [--until TIME] [--lines N]`, and attach the zip to the issue. It holds `issue.md` (the bug form, filled in),
+`summary.txt` (version, distribution, rigs, devices, the doctor's checks, the services' states), `logs/` (each service's log: the last 200
+lines, or the time range you chose) and `config/` (hamstack's config, the files it writes for each rig, its systemd units, and the Pat
+settings it manages). Callsigns, grid squares, your account and computer names are replaced, password, key and token values are removed,
+private keys are cut out, and Pat's config file itself is never read (it holds the Winlink password). Look it over before you share it: a
+program's own log can still mention something personal.
+
 The dashboard has six pages: **Overview** (what can be opened in a new tab right now: Pat's and Data2G's pages, programs shown in the browser, the shared desktop; then the radio cards and a glance at the services), **Radios** (one page per
 radio: its controls, modems, radio setup, sound (choose the radio's sound card there), Pat, its own switches under **Settings for this radio**, and its
 ports), **Apps** (programs in the browser and the shared desktop; each program's own page has start at login and its

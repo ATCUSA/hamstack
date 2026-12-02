@@ -101,14 +101,31 @@ func Logs(unit string, follow bool, lines int) error {
 }
 
 // LogsText returns the last lines of a unit's journal.
-func LogsText(unit string, lines int) (string, error) {
-	n := fmt.Sprint(lines)
-	out, err := exec.Command("journalctl", "--user-unit", unit, "-n", n, "--no-pager", "-o", "short").CombinedOutput()
+func LogsText(unit string, lines int) (string, error) { return logs(unit, "short", lines, "", "") }
+
+// LogsRange is the journal between two times as journalctl takes them ("" for no limit), with the year in each line;
+// lines 0 is every line.
+func LogsRange(unit string, lines int, since, until string) (string, error) {
+	return logs(unit, "short-iso", lines, since, until)
+}
+
+func logs(unit, format string, lines int, since, until string) (string, error) {
+	extra := []string{"--no-pager", "-q", "-o", format} // -q: journalctl's notices are not log lines
+	if lines > 0 {
+		extra = append(extra, "-n", fmt.Sprint(lines))
+	}
+	if since != "" {
+		extra = append(extra, "--since="+since)
+	}
+	if until != "" {
+		extra = append(extra, "--until="+until)
+	}
+	out, err := exec.Command("journalctl", append([]string{"--user-unit", unit}, extra...)...).CombinedOutput()
 	if err == nil && hasLogLines(string(out)) {
 		return string(out), nil
 	}
 	// A journal kept per user answers the older way.
-	if out2, err2 := exec.Command("journalctl", "--user", "-u", unit, "-n", n, "--no-pager", "-o", "short").CombinedOutput(); err2 == nil && hasLogLines(string(out2)) {
+	if out2, err2 := exec.Command("journalctl", append([]string{"--user", "-u", unit}, extra...)...).CombinedOutput(); err2 == nil && hasLogLines(string(out2)) {
 		return string(out2), nil
 	}
 	return string(out), err

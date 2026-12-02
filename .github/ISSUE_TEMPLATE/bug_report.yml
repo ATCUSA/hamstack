@@ -43,7 +43,9 @@ body:
     id: doctor
     attributes:
       label: "`hamstack doctor` output"
-      description: Usually shows the cause. Redact anything private.
+      description: >-
+        Usually shows the cause. Better still, attach a report: run `hamstack report` (or the dashboard's Settings,
+        Support) and drag the zip here. It hides callsigns, grids, names and secrets; look it over before you share it.
       render: shell
   - type: textarea
     id: hardware

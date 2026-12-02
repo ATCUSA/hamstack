@@ -22,6 +22,7 @@ const usage = `hamstack - set up and manage amateur radio software (Winlink firs
 
 Usage:
   hamstack version                   build identity
+  hamstack report [--since T] [--until T] [--lines N] [FILE]   a zip for a bug report: logs, configs, doctor, devices; callsigns, names and secrets hidden
   hamstack updates                   shared installed-app and hamstack release inventory
   hamstack updates self [--dry-run] [--yes]   verified self-update with rollback binary
   hamstack maintenance               review pending restarts, login changes and confirmed reboot
@@ -224,6 +225,8 @@ func main() {
 		err = cmdLaunch(args)
 	case "logs":
 		err = cmdLogs(args)
+	case "report":
+		err = cmdReport(args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:

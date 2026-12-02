@@ -836,6 +836,14 @@ sc_nopat() {
   for i in $(seq 1 10); do curl -sk -o /dev/null "https://127.0.0.1:8443/" && break; sleep 1; done
   check "on the network, it answers on its LAN address" curl -sk -o /dev/null "https://$lan:8443/"
   check "and on localhost too" curl -sk -o /dev/null "https://127.0.0.1:8443/"
+  # The support report: the dashboard's log in it (read from this user's journal), the computer's name hidden.
+  rm -rf /tmp/hamstack-report && mkdir -p /tmp/hamstack-report
+  hamstack report --since -10min /tmp/hamstack-report/r.zip >/dev/null 2>&1
+  eq "a support report is written" "$?" 0
+  (cd /tmp/hamstack-report && python3 -c 'import zipfile; zipfile.ZipFile("r.zip").extractall()')
+  check "with the dashboard's log lines in it" grep -q "hamstack-web" /tmp/hamstack-report/logs/hamstack-web.service.log
+  expect_no "and the computer's name hidden" "$(hostname)" cat /tmp/hamstack-report/summary.txt /tmp/hamstack-report/logs/hamstack-web.service.log
+  expect_out "a time the journal cannot take is refused" "not a time the journal understands" hamstack report --since '1h; id' /tmp/hamstack-report/x.zip
   fails "no Pat service without a station" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
   command -v pat >/dev/null || hamstack install pat --yes </dev/null >/tmp/hamstack-nopat-pat.log 2>&1 # not left by an earlier scenario
   expect_out "a station (its id lowercased) brings Pat in" "Start Pat with" hamstack station add Home --callsign K0TEST

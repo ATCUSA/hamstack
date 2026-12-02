@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -90,6 +91,44 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// ReportRequest is what the Support form sends: the logs' time range and the person's own account of the problem.
+type ReportRequest struct {
+	Since    string `json:"since"` // as journalctl takes it, or a browser's date-time; "" for the last lines only
+	Until    string `json:"until"`
+	What     string `json:"what"`     // what happened
+	Expected string `json:"expected"` // what should have happened
+	Steps    string `json:"steps"`    // how to make it happen
+	Comments string `json:"comments"`
+}
+
+// Reporter makes the support report (a zip: logs, configs, checks, devices; callsigns and names hidden) that
+// "hamstack report" writes.
+type Reporter interface {
+	Report(ReportRequest) ([]byte, error)
+}
+
+func (s *Server) reportPost(w http.ResponseWriter, r *http.Request) {
+	rp, ok := s.be.(Reporter)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var req ReportRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		replyErr(w, http.StatusBadRequest, fmt.Errorf("the report form could not be read: %w", err))
+		return
+	}
+	b, err := rp.Report(req)
+	if err != nil {
+		replyErr(w, http.StatusBadRequest, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", `attachment; filename="hamstack-report-`+time.Now().Format("20060102-1504")+`.zip"`)
+	_, _ = w.Write(b)
 }
 
 func (s *Server) logsGet(w http.ResponseWriter, r *http.Request) {

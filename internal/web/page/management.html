@@ -73,6 +73,32 @@ document.addEventListener("DOMContentLoaded", () => {
   if(current&&!opts.some(([v])=>v===current))opts.push([current,current]);
   return opts;
  }
+ // A report for a bug: the person's own account in the issue form's layout, the logs' time range, and a zip of logs,
+ // configs and checks with callsigns, names and secrets hidden (the same as "hamstack report").
+ function renderSupport(){
+  const area=(ph)=>el("textarea",{placeholder:ph,rows:3,style:"width:100%"});
+  const when=()=>el("input",{type:"datetime-local"});
+  const what=area("What went wrong, and any message you saw"),expected=area("What should have happened"),steps=area("1. ...\n2. ..."),comments=area("Anything else: what you already tried, the radio and interface, when it started");
+  const since=when(),until=when();
+  // The browser's local time, sent as UTC: the radio computer may be in another time zone.
+  const utc=v=>v?new Date(v).toISOString().slice(0,19).replace("T"," ")+" UTC":"";
+  const download=button("Download the report (.zip)",async()=>{
+   download.disabled=true;const was=download.textContent;download.textContent="Making the report…";
+   try{
+    const r=await fetch("/api/report",{method:"POST",headers:{"X-Hamstack":"1","Content-Type":"application/json"},body:JSON.stringify({since:utc(since.value),until:utc(until.value),what:what.value,expected:expected.value,steps:steps.value,comments:comments.value})});
+    if(!r.ok){let m=r.statusText;try{m=(await r.json()).error||m}catch(e){}throw Error(m)}
+    const name=(r.headers.get("Content-Disposition")||"").match(/filename="([^"]+)"/)?.[1]||"hamstack-report.zip";
+    const a=el("a",{href:URL.createObjectURL(await r.blob()),download:name});document.body.append(a);a.click();a.remove();
+    show("Saved "+name+". Attach it to the issue; issue.md inside it is this form, ready to paste (with callsigns and names hidden). Look it over first: a program's own log can still mention something personal.");
+   }catch(e){show("The report could not be made: "+e.message)}
+   download.disabled=false;download.textContent=was;
+  });
+  panel.append(card("Report a problem","Describe what happened, choose when, and download one file to attach to an issue (or to send to whoever is helping you). It holds the checks, the devices, each service's log and the configs hamstack writes. Callsigns, grid squares, your account and computer names are replaced, passwords, keys and tokens are removed, and Pat's Winlink password is never read.",
+   el("label",{},el("span",{textContent:"What happened"}),what),el("label",{},el("span",{textContent:"What you expected"}),expected),
+   el("label",{},el("span",{textContent:"Steps to reproduce"}),steps),el("label",{},el("span",{textContent:"Comments"}),comments),
+   el("div",{className:"toolbar"},el("label",{},el("span",{textContent:"Logs from (empty: the last 200 lines) "}),since),el("label",{},el("span",{textContent:" to (empty: now) "}),until)),
+   toolbar(download)));
+ }
  function renderRigs(rows){
   const id=input("home-radio"), profile=select((data.Profiles||[]).map(x=>[x.ID,x.Name])), modem=select(modemOpts(false));
   const addForm=hid(form("Add rig",[["Name",id],["Radio",profile],["Modem",modem]],()=>act("rig.add",id.value,profile.value,modem.value)));
@@ -356,6 +382,7 @@ document.addEventListener("DOMContentLoaded", () => {
    const dev=input("/dev/serial/by-id/...",data.GPS?.device||""),addr=input("host:2947",data.GPS?.addr||"");
    const devForm=hid(form("Use receiver",[["USB receiver",dev]],()=>act("gps.configure","device",dev.value))),addrForm=hid(form("Use gpsd",[["Address",addr]],()=>act("gps.configure","external",addr.value)));
    panel.append(item("GPS",data.GPS?(data.GPS.off?"Off · ":"On · ")+(data.GPS.device?"USB receiver "+data.GPS.device:data.GPS.addr?"gpsd at "+data.GPS.addr:"configured"):"not set up",[pencil(devForm,"USB receiver"),pencil(addrForm,"Existing gpsd"),data.GPS?button(data.GPS.off?"Turn on":"Turn off",()=>act("gps.toggle","",data.GPS.off?"on":"off")):null,button("Read grid",()=>act("gps.grid")),data.GPS?button("Remove",async ()=>{if(await askConfirm("Remove GPS configuration?"))act("gps.remove","","","",true)}):null],devForm,addrForm));
+  }else if(current==="Support"){renderSupport()
   }else if(current==="Doctor"){
    panel.append(toolbar(button("Run checks",async()=>{try{const results=await api("doctor.check");panel.replaceChildren();for(const r of results)panel.append(item(r.Name,r.Detail,[r.Fix?button("Review and run fix",async ()=>{if(await askConfirm(r.Fix))(async()=>{try{const res=await api("doctor.fix",r.Name,"","",true);if(res&&res.job)startedJob(res);else if(res)show(res);await load()}catch(e){}})()}):null]))}catch(e){}})));
   }

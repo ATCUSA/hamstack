@@ -48,6 +48,8 @@ up|rebuild)
   for i in $(seq 1 100); do incus exec "$NAME" -- true </dev/null 2>/dev/null && break; sleep 3; done
   if [ "$image" = "$TEMPLATE" ]; then
     wait_ssh "$(ip_of "$NAME")"
+    # Templates made before the playbook masked sleep: an idle desktop would suspend the VM off the network.
+    incus exec "$NAME" -- systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target </dev/null >/dev/null 2>&1
   else
     # The test account (no password: this key and sudo), SSH and Python for Ansible, as the container tests have.
     incus exec "$NAME" -- sh -c 'export DEBIAN_FRONTEND=noninteractive

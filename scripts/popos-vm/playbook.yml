@@ -87,6 +87,12 @@
       ansible.builtin.command: systemctl set-default graphical.target
       changed_when: false
 
+    # The desktop suspends an idle machine; a suspended VM drops off the network (no SSH, no incus agent) until it
+    # is restarted. A test VM never sleeps.
+    - name: Never sleep
+      ansible.builtin.command: systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+      changed_when: false
+
     - name: The test account's services outlive its sessions
       ansible.builtin.command: loginctl enable-linger tester
       args:

@@ -68,6 +68,26 @@ Recommendation: option 1 with JWM or IceWM (small, has a task list). Needs the c
 Open: window sizes (Wide Graph on the same screen vs bigger virtual display), closing windows, noVNC scaling.
 
 ## Planned
+- [ ] **Logs and a support report (owner, 2026-12-02).**
+  - [x] `hamstack report [--since] [--until] [--lines] [FILE]` and the dashboard's Settings, **Support** (admins): a
+    form in the bug template's layout (what happened, expected, steps, comments) and a time range, giving one zip:
+    issue.md, summary.txt (version, distro, rigs, stations, devices, changed settings, doctor, versions, service
+    states), logs/ per service, config/ (hamstack's config, per-rig files, its units, the Pat settings it manages).
+    Callsigns, grids, the account, home directory and computer name are replaced, secret settings' values removed,
+    private keys cut out; Pat's config file is never read. The browser sends its times in UTC (the radio computer may
+    be elsewhere). Checked in the Pop!_OS VM from the command line and in a browser.
+  - [ ] Later: "Open a GitHub issue" from Support (the owner's idea): the form's text prefilled in a new issue, the zip
+    attached by the person (GitHub takes no attachment through a link).
+  - [ ] `hamstack logs` with no service: every service merged in time order, `-f`, `--since`, warnings only.
+  - [ ] A Logs page in the dashboard: the same, live, filtered by service and severity.
+  - [ ] Debug mode: each program's own detailed logging, per radio or service, under Advanced, off by default and
+    turning itself off after a while (detailed rig-control logs fill the journal). Each program's flag to be checked.
+  - [ ] The report lists the log files of programs shown in the browser (fldigi, WSJT-X keep their own).
+- [ ] **A simulated radio for testing modems without one (owner, 2026-12-02).** Rig control is covered: hamlib's dummy
+  rig (the "No radio" profile) answers frequency, mode and PTT. Audio is the gap. Plan: the kernel's ALSA loopback
+  (`snd-aloop`) gives cross-wired card pairs, so two rigs on one test machine (or two VMs) hear each other's transmit
+  audio: Data2G to Data2G, ardopcf to ardopcf, Direwolf to Direwolf and Pat through them, with no RF. Test rigs need a
+  profile that uses the loopback card (not null audio). Later: noise and fading on the path for realistic tests.
 - [x] **Winlink must not block the rest of hamstack (owner, 2026-12-01; built the same day).** Winlink stays the
   default path in the setup menu, but nothing needs it. Found on Pop!_OS 26.04: the dashboard first run stopped at
   "no station", then "not installed: pat", then "units aren't installed", each a manual step. Now:

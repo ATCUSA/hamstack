@@ -147,7 +147,7 @@ Tested: installed from the real release on x86_64 and aarch64 and run (`data2g h
 
 Ragtime (chat, file transfer and voice over Data2G, and over other KISS modems such as Mercury; by Jeff Baitis) is
 suggested with Data2G. On x86-64 hamstack downloads its release AppImage (sha256-checked, needs glibc 2.39 or newer)
-and unpacks it once into its app folder, so it needs no FUSE; on other machines (a Raspberry Pi) it is built from
+and unpacks it once into its app folder with `unsquashfs` (squashfs-tools, installed if missing), never running the download, so it needs no FUSE; on other machines (a Raspberry Pi) it is built from
 source (`hamstack install ragtime`; upstream builds on Ubuntu 24.04 and Fedora 44, and the Arch dependencies are
 untested). Its releases are betas, which hamstack takes as the newest release.
 

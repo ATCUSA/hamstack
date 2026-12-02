@@ -5,14 +5,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestTheStatusScreenNeedsNoLoginAndShowsNothingPrivate(t *testing.T) {
 	s, ts, _ := lockSetup(t, Options{PublicStatus: func() bool { return true }})
-	statusCache.Lock()
-	statusCache.at = time.Time{}
-	statusCache.Unlock()
 	club, _ := loginAs(t, ts, "k0club", "k0club-pass")
 	lockPost(t, ts, club, "/api/rig/hf/set", "{}")
 	anon := &http.Client{Transport: ts.Client().Transport}

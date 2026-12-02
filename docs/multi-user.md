@@ -147,8 +147,8 @@ What it shows, seam by seam:
    rig taken by the first operating action, requests with accept/decline and a settable time-out that hands over
    and logs the holder out, handover held while transmitting, admin release, locks kept across restarts, open
    screens closing on handover, the locks bar on every page, and the audit log; grants, groups and the audit log
-   are managed and read in Settings, Accounts. Locks apply to rigs; Pat's page takes the locks of every rig it can
-   connect through.
+   are managed and read in Settings, Accounts. Locks apply to rigs; Pat's connect, disconnect and QSY requests take the locks of the rigs it
+   can connect through, and reading or writing mail takes none.
 4. **System install** (slice 1 built 2026-12-01, owner's choices: a service account, narrow sudo rules, and
    `sudo -u hamstack` for the local command line; `hamstack setup --system winlink ...` and
    `hamstack uninstall --system`; container scenario `system` passes on Debian and Fedora; Arch blocked that day by a
@@ -169,7 +169,7 @@ What it shows, seam by seam:
    dependency). A Linux user can still be linked to an account so the local CLI needs no password.
 2. **A request that times out logs the holder out,** and the lock passes to the requester.
 3. **View access needs no login** (built 2026-12-01, `/status`, off by default with a Settings switch; it shows whether a radio is in use, not by
-   whom): a read-only status screen (frequencies, modes, who is operating, service state) is
+   whom): a read-only status screen (frequencies, modes, whether a radio is in use, service state) is
    open to anyone who can reach the dashboard. Its reach is still set on the Network tab like every other port. It
    shows no mail, settings or logs.
 4. **Two-factor sign-in (TOTP, any authenticator app)** is a setting, off by default. Settings shows it as

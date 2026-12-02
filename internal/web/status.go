@@ -35,9 +35,9 @@ type statusView struct {
 	At       time.Time       `json:"at"`
 }
 
-// statusCache keeps the last answer briefly: the screen needs no login, so it must not let anyone make the
+// statusCache keeps a server's last answer briefly: the screen needs no login, so it must not let anyone make the
 // radio computer read every radio as fast as they can ask.
-var statusCache struct {
+type statusCache struct {
 	sync.Mutex
 	v  statusView
 	at time.Time
@@ -46,10 +46,10 @@ var statusCache struct {
 func (s *Server) statusOn() bool { return s.opt.PublicStatus != nil && s.opt.PublicStatus() }
 
 func (s *Server) statusData() statusView {
-	statusCache.Lock()
-	defer statusCache.Unlock()
-	if time.Since(statusCache.at) < 2*time.Second {
-		return statusCache.v
+	s.status.Lock()
+	defer s.status.Unlock()
+	if time.Since(s.status.at) < 2*time.Second {
+		return s.status.v
 	}
 	st := s.be.State()
 	v := statusView{Station: st.Station, Site: st.Site, At: time.Now()}
@@ -68,7 +68,7 @@ func (s *Server) statusData() statusView {
 			v.Rigs = append(v.Rigs, statusRig{ID: r.ID, Name: r.Name, Online: r.Online, Freq: r.Freq, Mode: r.Mode, Transmitting: r.PTT, InUse: holders[r.ID] != ""})
 		}
 	}
-	statusCache.v, statusCache.at = v, time.Now()
+	s.status.v, s.status.at = v, time.Now()
 	return v
 }
 

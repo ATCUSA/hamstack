@@ -806,8 +806,9 @@ sc_system() {
   fails "it may not run anything else as root" sudo runuser -u hamstack -- sudo -n true
   sudo runuser -u hamstack -- env HOME=/var/lib/hamstack XDG_RUNTIME_DIR=/run/user/$u /var/lib/hamstack/.local/bin/hamstack install gpsd --force --yes </dev/null >/tmp/hamstack-sys-gpsd.log 2>&1
   eq "it installs a program through the helper" "$?" 0
+  local start; start=$(sysctl -n net.ipv4.ip_unprivileged_port_start)
   sudo runuser -u hamstack -- env HOME=/var/lib/hamstack XDG_RUNTIME_DIR=/run/user/$u /var/lib/hamstack/.local/bin/hamstack dashboard on --port 443 --yes </dev/null >/tmp/hamstack-sys-web.log 2>&1
-  eq "its dashboard on port 443 (the helper lowers the port limit)" "$(sysctl -n net.ipv4.ip_unprivileged_port_start)" 443
+  eq "its dashboard on port 443 (the helper lowers the port limit when it is above 443)" "$(sysctl -n net.ipv4.ip_unprivileged_port_start)" "$(( start < 443 ? start : 443 ))"
   sudo runuser -u hamstack -- sh -c 'mkdir -p /var/lib/hamstack/.config/pat && echo "{}" > /var/lib/hamstack/.config/pat/config.json && chmod 600 /var/lib/hamstack/.config/pat/config.json'
   rm -rf /tmp/hamstack-sys-backup
   hamstack uninstall --system --backup /tmp/hamstack-sys-backup --remove-data --yes </dev/null >/tmp/hamstack-sys-un.log 2>&1

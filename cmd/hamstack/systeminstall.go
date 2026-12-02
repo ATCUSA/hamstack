@@ -28,6 +28,9 @@ const (
 
 var systemBin = filepath.Join(systemHome, ".local", "bin", "hamstack")
 
+// lookupUser finds an account: a variable, so a test does not depend on this computer's accounts.
+var lookupUser = user.Lookup
+
 // nologin is the distribution's shell that refuses a login.
 func nologin() string {
 	for _, p := range []string{"/usr/sbin/nologin", "/usr/bin/nologin", "/sbin/nologin"} {
@@ -57,7 +60,7 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 	steps = append(steps, c)
 	serial := groups.SerialGroupName(env.Distro.Family, "")
 	grp := serial + ",audio"
-	if _, err := user.Lookup(systemUser); err != nil {
+	if _, err := lookupUser(systemUser); err != nil {
 		s, err := priv("Create the "+systemUser+" service account (no login, home "+systemHome+", groups "+grp+")",
 			"useradd", "--system", "--create-home", "--home-dir", systemHome, "--shell", nologin(), "--groups", grp, systemUser)
 		if err != nil {
@@ -90,7 +93,11 @@ func systemSetupSteps(env install.Env, self string, setupArgs []string) ([]insta
 	}
 	// Its system updates, reboot and shut down from the dashboard: the same exact-commands rule "hamstack system
 	// allow" writes for a person.
-	if rule, err := systemRule(systemUser, env.Distro.Family); err == nil {
+	rule, err := systemRule(systemUser, env.Distro.Family)
+	if err != nil {
+		return nil, fmt.Errorf("the dashboard's system update and restart rule cannot be written (%w): install what it names, then run this again", err)
+	}
+	{
 		s, err := sudoersFileStep(env, "Let it update and restart this computer from the dashboard, these commands only (checked with visudo first)", systemSudoersPrefix+systemUser, rule, "system")
 		if err != nil {
 			return nil, err
@@ -157,7 +164,7 @@ func systemSetup(setupArgs []string, dry, yes bool) error {
 // systemUninstallSteps take the system install out again: its services, the account, its rules; its home (settings,
 // mailboxes, logs) only when removeHome is set, after the backup the caller offers.
 func systemUninstallSteps(env install.Env, removeHome bool) ([]install.Step, error) {
-	if _, err := user.Lookup(systemUser); err != nil {
+	if _, err := lookupUser(systemUser); err != nil {
 		return nil, fmt.Errorf("there is no system install here (no %s account)", systemUser)
 	}
 	stop := `u=$(id -u ` + systemUser + `); loginctl disable-linger ` + systemUser + `; systemctl stop user@$u.service 2>/dev/null || true`
@@ -234,7 +241,7 @@ func systemBackupSteps(env install.Env, dir string) ([]install.Step, error) {
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
 		return nil, fmt.Errorf("%s already holds files: pick a new or empty folder for the backup", dir)
 	}
-	if strings.HasPrefix(dir+"/", systemHome+"/") {
+	if within(resolved(dir), resolved(systemHome)) { // followed through links too
 		return nil, fmt.Errorf("%s is inside %s, which the uninstall can remove: pick a folder elsewhere", dir, systemHome)
 	}
 	list := append([]string{".config/hamstack"}, backupPaths...)
@@ -260,16 +267,21 @@ func systemBackupSteps(env install.Env, dir string) ([]install.Step, error) {
 
 // systemHelperRefresh puts this hamstack in place as a system install's root helper. The helper is a copy taken at
 // setup and stays as it was when the account updates itself, so a program added later is refused until an admin
-// refreshes it: "hamstack system helper", run by an admin with the hamstack to use (the account's own, usually).
+// refreshes it: "hamstack system helper", run by an admin with their own hamstack (updated first).
 func systemHelperRefresh(env install.Env, dry, yes bool) error {
-	if _, err := user.Lookup(systemUser); err != nil {
+	if _, err := lookupUser(systemUser); err != nil {
 		return fmt.Errorf("there is no system install here (no %s account)", systemUser)
 	}
-	self := systemBin
-	if _, err := os.Stat(self); err != nil {
-		if self, err = os.Executable(); err != nil {
-			return err
-		}
+	// From the admin's own hamstack, never the account's: the account can write its copy, and this one runs as root.
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if self, err = filepath.EvalSymlinks(self); err != nil {
+		return err
+	}
+	if within(resolved(self), resolved(systemHome)) {
+		return fmt.Errorf("run this with your own hamstack (for example ~/.local/bin/hamstack, updated first), not the %s account's: its copy is writable by that account, and the helper runs as root", systemUser)
 	}
 	argv, err := env.Priv("install", "-D", "-o", "root", "-g", "root", "-m", "0755", self, install.RootHelper)
 	if err != nil {

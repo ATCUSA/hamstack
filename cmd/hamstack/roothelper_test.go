@@ -12,7 +12,7 @@ func TestTheRootHelperBuildsOnlyItsOwnCommands(t *testing.T) {
 	for _, bad := range [][]string{
 		{}, {"rm", "-rf", "/"}, {"pkg-install"}, {"pkg-install", "-o", "APT::Update::Pre-Invoke::=sh"}, {"pkg-install", "--allow-unauthenticated", "x"},
 		{"pkg-install", "a;b"}, {"pkg-install", "a b"}, {"pkg-install", "../x"}, {"pkg-refresh", "extra"},
-		{"web-port", "0"}, {"web-port", "8443"}, {"web-port", "443;x"}, {"web-port"},
+		{"web-port", "0"}, {"web-port", "65536"}, {"web-port", "443;x"}, {"web-port"},
 		{"pkg-install", "evil.rpm"}, {"pkg-install", "hamlib-"}, {"pkg-install", "openssh-server"}, // only what hamstack installs
 	} {
 		if _, err := rootHelperCommand(distro.Debian, bad); err == nil {

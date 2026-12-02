@@ -370,6 +370,9 @@ func installHints(env install.Env, names []string, fromSource map[string]bool) s
 		}
 		packaged := len(env.DistroPackages(p)) > 0
 		built := fromSource[n] || !packaged // a program with no package here was being built
+		if n == install.Ragtime && env.Arch == "amd64" && !fromSource[n] {
+			built = false // its release download, not a build
+		}
 		if !built && canBuildFromSource(n) {
 			fmt.Fprintf(&b, "  hamstack install %s --from-source    (builds the newest release instead of the package)\n", n)
 		}

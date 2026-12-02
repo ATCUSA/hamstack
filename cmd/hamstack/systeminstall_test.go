@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os/user"
 	"strings"
 	"testing"
 
@@ -9,6 +10,10 @@ import (
 )
 
 func TestSystemSetupPlan(t *testing.T) {
+	old, oldLook := lookupUser, lookPath
+	defer func() { lookupUser, lookPath = old, oldLook }()
+	lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }                 // the rule's commands, as on Debian
+	lookupUser = func(string) (*user.User, error) { return nil, user.UnknownUserError("hamstack") } // a new account
 	env := install.Env{Distro: distro.Info{ID: "debian", Family: distro.Debian}, Root: true}
 	steps, err := systemSetupSteps(env, "/home/u/.local/bin/hamstack", []string{"winlink", "--radio", "dummy"})
 	if err != nil {
@@ -32,5 +37,18 @@ func TestSystemSetupPlan(t *testing.T) {
 	}
 	if strings.Contains(text, "NOPASSWD: ALL") {
 		t.Error("the account never gets a sudo rule for everything")
+	}
+	// An account that is already there is put in the groups, not created again.
+	lookupUser = func(string) (*user.User, error) { return &user.User{Username: "hamstack"}, nil }
+	steps, err = systemSetupSteps(env, "/home/u/.local/bin/hamstack", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all = nil
+	for _, s := range steps {
+		all = append(all, strings.Join(s.Cmd, " "))
+	}
+	if text := strings.Join(all, "\n"); strings.Contains(text, "useradd") || !strings.Contains(text, "usermod -aG dialout,audio hamstack") {
+		t.Errorf("an existing account:\n%s", text)
 	}
 }

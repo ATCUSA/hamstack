@@ -18,6 +18,11 @@ func TestInstallHints(t *testing.T) {
 	if strings.Contains(got, "--from-source") {
 		t.Errorf("it was already being built:\n%s", got)
 	}
+	// Ragtime on x86-64 is downloaded, not built: a failed download offers the build.
+	amd := install.Env{Distro: distro.Info{ID: "debian", Name: "Debian", Family: distro.Debian}, Arch: "amd64"}
+	if got := installHints(amd, []string{"ragtime"}, nil); !strings.Contains(got, "hamstack install ragtime --from-source") {
+		t.Errorf("a failed Ragtime download offers the build:\n%s", got)
+	}
 	debian := install.Env{Distro: distro.Info{ID: "debian", Name: "Debian", Family: distro.Debian}}
 	if got := installHints(debian, []string{"js8call"}, nil); !strings.Contains(got, "hamstack install js8call --from-source") {
 		t.Errorf("a failed package install offers the build:\n%s", got)

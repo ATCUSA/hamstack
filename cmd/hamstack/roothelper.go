@@ -83,8 +83,8 @@ func rootHelperCommand(fam distro.Family, args []string) ([][]string, error) {
 			return nil, fmt.Errorf("web-port takes one port")
 		}
 		n, err := strconv.Atoi(args[1])
-		if err != nil || n < 1 || n > 1023 {
-			return nil, fmt.Errorf("web-port is a port from 1 to 1023")
+		if err != nil || n < 1 || n > 65535 {
+			return nil, fmt.Errorf("web-port is a port from 1 to 65535")
 		}
 		v := strconv.Itoa(n)
 		conf := "# Written by hamstack: lets its web dashboard (a user service) listen on port " + v + ".\nnet.ipv4.ip_unprivileged_port_start = " + v + "\n"

@@ -662,6 +662,7 @@ func KnownPackages(fam distro.Family) []string {
 	out := append([]string{}, mercuryBuildDeps[fam]...)
 	out = append(out, hamlibBuildDeps[fam]...)
 	out = append(out, direwolfBuildDeps[fam]...)
+	out = append(out, "squashfs-tools") // unpacks Ragtime's AppImage
 	if n := map[distro.Family]string{distro.Arch: "hamlib", distro.Debian: "libhamlib-utils", distro.Fedora: "hamlib"}[fam]; n != "" {
 		out = append(out, n)
 	}

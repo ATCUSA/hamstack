@@ -35,7 +35,8 @@ added for itself, the root-owned files it wrote. It asks whether to keep the ham
   --remove-data   with --system: also remove the account's home (its settings, mailboxes, logs); asked otherwise
   --dry-run       show what would be done, change nothing
 
-Either way the programs' own data (Pat's mailbox and settings, logbooks, contacts) is never deleted.
+Either way the programs' own data (Pat's mailbox and settings, logbooks, contacts) is never deleted, except with
+--system --remove-data, which removes the service account's home and everything in it (offering a backup first).
 `
 
 // uninstallFacts is what the plan is made from. It is gathered once, so the plan itself can be tested.

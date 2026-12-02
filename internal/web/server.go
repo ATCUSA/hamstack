@@ -156,6 +156,7 @@ type Server struct {
 	enrollMu  sync.Mutex           // two-factor setup steps, one at a time
 	lockMu    sync.Mutex           // the radio locks; taken before s.mu, never inside it
 	locks     map[string]*radioLock
+	status    statusCache // the status screen's last answer
 }
 
 const (

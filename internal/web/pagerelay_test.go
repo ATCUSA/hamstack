@@ -203,7 +203,7 @@ func TestPatPageTellsMailFromConnectingFromSettings(t *testing.T) {
 	if err := SetGrant(pwf, "k0club", "station:k0test", Compose); err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]int{"/api/mailbox/in": 200, "/ui": 200, "/ws": 200, "/api/connect": 403, "/api/qsy": 403, "/api/config": 403, "/ui/config": 403} {
+	for path, want := range map[string]int{"/api/mailbox/in": 200, "/ui": 200, "/ws": 200, "/api/connect": 403, "/api/qsy": 403, "/api/disconnect": 403, "/api/config": 403, "/ui/config": 403} {
 		if path == "/ws" {
 			continue // a plain GET to /ws is just a page here
 		}

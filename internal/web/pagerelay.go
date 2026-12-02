@@ -224,7 +224,7 @@ const (
 // patNeed tells Pat's requests apart by their path (Pat's api/api.go and web/web.go).
 func patNeed(path string) int {
 	switch {
-	case path == "/api/connect" || path == "/api/qsy": // connecting transmits; qsy tunes the radio
+	case path == "/api/connect" || path == "/api/qsy" || path == "/api/disconnect": // connecting transmits; qsy tunes the radio; disconnect cuts a connection
 		return needOperate
 	case path == "/ui/config" || strings.HasPrefix(path, "/api/config") || path == "/api/reload" ||
 		strings.HasPrefix(path, "/api/winlink-account") || path == "/api/formsUpdate":

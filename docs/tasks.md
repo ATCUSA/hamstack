@@ -66,6 +66,23 @@ Recommendation: option 1 with JWM or IceWM (small, has a task list). Needs the c
 Open: window sizes (Wide Graph on the same screen vs bigger virtual display), closing windows, noVNC scaling.
 
 ## Planned
+- [x] **Winlink must not block the rest of hamstack (owner, 2026-12-01; built the same day).** Winlink stays the
+  default path in the setup menu, but nothing needs it. Found on Pop!_OS 26.04: the dashboard first run stopped at
+  "no station", then "not installed: pat", then "units aren't installed", each a manual step. Now:
+  - [x] Pat runs once a station (a callsign) exists, unless turned off (`PatEnabled`). A new computer runs everything
+    else, the dashboard included, with no station or Pat, and needs no callsign unless a modem identifies itself.
+  - [x] A missing program no longer stops the start (`buildPlan`): it is a warning naming the program and how to
+    install it, and only its own service fails (Pat's is left out until it is installed).
+  - [x] `hamstack start` writes the services when they were never written, and says so when there is nothing to start.
+  - [x] `hamstack station add` lowercases the id, offers to install Pat (its plan shown) when it is missing, and rewrites
+    the services when some are in place. Importing existing Pat configs stays an offer in the setup, made only when
+    some are found.
+  - [x] The first run never ends on a failed step: hamstack, and with the dashboard path its dashboard, are already
+    installed and running, and it says what stopped and goes on to the interface.
+  - Tested: unit tests (Pat needs a station; nothing to run with no station; a failed first-run step); container
+    scenario `nopat` (fldigi installs and the dashboard runs with no station; adding one brings Pat in and it runs)
+    on Debian, Fedora and Arch; the full Debian suite (333 passed). Not tested: Pop!_OS itself again; whether
+    uninstall removes Pat.
 - [ ] **Fresh install on Pop!_OS 26.04, x86-64 (owner notes 2026-12-01).** Found:
   - [x] 2026-12-01: `install wsjtx-improved` asked apt for a package Ubuntu and Pop!_OS do not have (Debian 13 has it; hamstack treated the whole Debian family alike), and the plan stopped at step 3. Now the plan checks apt's package lists (`apt-cache policy`, no root) and builds from source where the package is missing, saying why; with no source recipe it stops before anything runs. Checked in an Ubuntu 26.04 container (as root): the plan, and the full source build of WSJT-X Improved 3.2.1 (installed, every library found, `jt9` runs; the program itself was not opened).
   - [x] 2026-12-01: one `apt-get update` per program in a plan; now one per plan.

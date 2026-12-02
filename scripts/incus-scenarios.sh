@@ -822,6 +822,25 @@ sc_system() {
   rm -rf /tmp/hamstack-sys-backup
 }
 
+# A fresh hamstack with no station and no Pat: programs install and the dashboard runs; a station brings Pat in.
+sc_nopat() {
+  reset
+  hamstack install fldigi --yes </dev/null >/tmp/hamstack-nopat-install.log 2>&1
+  eq "fldigi installs with no station" "$?" 0
+  expect_out "start with nothing set up says so, and succeeds" "Nothing to start" hamstack start
+  hamstack web on --yes --port 8443 </dev/null >/tmp/hamstack-nopat-web.log 2>&1
+  eq "the dashboard turns on with no station and no Pat" "$?" 0
+  local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-web.service && break; sleep 1; done
+  eq "and runs" "$(systemctl --user is-active hamstack-web.service)" active
+  fails "no Pat service without a station" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
+  expect_out "a station (its id lowercased) brings Pat in" "Start Pat with" hamstack station add Home --callsign K0TEST
+  check "Pat's service is written" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
+  hamstack start pat >/dev/null 2>&1
+  for i in $(seq 1 20); do systemctl --user is-active -q hamstack-pat.service && break; sleep 1; done
+  eq "and Pat runs" "$(systemctl --user is-active hamstack-pat.service)" active
+  reset
+}
+
 # Moving an account's station into a system install (setup --system --move).
 sc_system_move() {
   need_programs; reset

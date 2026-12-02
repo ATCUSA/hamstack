@@ -21,7 +21,7 @@ type SettingDefault struct {
 // SettingDefaults are hamstack's own settings in this config, each rig's included.
 func (c Config) SettingDefaults() []SettingDefault {
 	out := []SettingDefault{
-		{Key: "pat", Label: "Pat (Winlink client)", Default: "on",
+		{Key: "pat", Label: "Pat (Winlink client)", Default: "on once a station is added",
 			IsDefault: func(c Config) bool { return !c.NoPat }, Reset: func(c *Config) { c.NoPat = false }},
 		{Key: "ui", Label: "Mercury's UI port on the network", Default: "off",
 			IsDefault: func(c Config) bool { return !c.UI }, Reset: func(c *Config) { c.UI = false }},

@@ -353,7 +353,9 @@ func (c *Config) RigByID(id string) (*Rig, bool) {
 }
 
 // PatEnabled reports whether Pat is part of the setup.
-func (c Config) PatEnabled() bool { return !c.NoPat }
+// PatEnabled says whether Pat is part of the setup: once a station (a callsign) exists, unless turned off. Pat is
+// Winlink, which needs a licence: a computer with no station runs everything else without it.
+func (c Config) PatEnabled() bool { return !c.NoPat && len(c.Stations) > 0 }
 
 // PatRelayed says whether the dashboard serves Pat's page behind its login (and Pat listens on this computer only).
 func (c Config) PatRelayed() bool { return c.RunsWeb() && c.PatEnabled() && On(c.PatPage, true) }

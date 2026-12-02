@@ -77,7 +77,7 @@ func TestAddRigValidation(t *testing.T) {
 }
 
 func TestOffRigsAreIgnored(t *testing.T) {
-	var c Config
+	c := Config{Stations: []Station{{ID: "k0test", Callsign: "K0TEST"}}}
 	c.AddRig(Rig{ID: "hf", Profile: "x", Modem: Mercury})
 	c.AddRig(Rig{ID: "vhf", Profile: "x"})
 	if !c.Has(RigCtld) || !c.Has(Mercury) || !c.Has(Pat) || !c.NeedsRadio() {
@@ -163,7 +163,7 @@ func TestSetProfileShorthand(t *testing.T) {
 }
 
 func TestDirewolfRigs(t *testing.T) {
-	var c Config
+	c := Config{Stations: []Station{{ID: "k0test", Callsign: "K0TEST"}}}
 	c.AddRig(Rig{ID: "hf", Profile: "x", Modem: Mercury})
 	c.AddRig(Rig{ID: "pkt", Profile: "x", Modem: Direwolf})
 	c.AddRig(Rig{ID: "pkt2", Profile: "x", Modem: Direwolf})
@@ -232,7 +232,7 @@ func TestRemovingARigForgetsItsKernelAX25Setup(t *testing.T) {
 }
 
 func TestData2GRigs(t *testing.T) {
-	var c Config
+	c := Config{Stations: []Station{{ID: "k0test", Callsign: "K0TEST"}}}
 	if err := c.AddRig(Rig{ID: "a", Profile: "dummy", Modem: Data2G}); err != nil {
 		t.Fatal(err)
 	}
@@ -261,5 +261,20 @@ func TestData2GRigs(t *testing.T) {
 	}
 	if !IsHFModem(Data2G) || !IsHFModem(Mercury) || IsHFModem(Direwolf) || IsHFModem("") {
 		t.Error("IsHFModem")
+	}
+}
+
+func TestPatNeedsAStation(t *testing.T) {
+	var c Config
+	if c.PatEnabled() || c.NeedsStation() {
+		t.Error("a new config runs no Pat and needs no callsign: other programs work without either")
+	}
+	c.Stations = []Station{{ID: "k0test", Callsign: "K0TEST"}}
+	if !c.PatEnabled() {
+		t.Error("with a station Pat is on by default")
+	}
+	c.NoPat = true
+	if c.PatEnabled() {
+		t.Error("and can be turned off")
 	}
 }

@@ -234,18 +234,19 @@ func buildPlan() (units.Plan, []string, error) {
 		path, err := versions.Which("pat")
 		if err != nil {
 			missing = append(missing, "pat")
+			p.Config.NoPat = true // its service is left out until it is installed; the rest still runs
 		} else if abs, err := filepath.Abs(path); err == nil {
 			p.Pat = abs
 		}
 	}
-	if len(missing) > 0 {
-		if slices.Contains(missing, config.Xara) {
-			if len(missing) == 1 {
-				return p, nil, fmt.Errorf("not installed: xara (%s)", xaraWhere)
-			}
-			return p, nil, fmt.Errorf("not installed: %s (run 'hamstack install' for the others; %s)", strings.Join(missing, ", "), xaraWhere)
+	// A missing program fails only its own service (each runs through "hamstack run", which says what is missing):
+	// it never stops the rest of the station.
+	for _, m := range missing {
+		how := "hamstack install " + m
+		if m == config.Xara {
+			how = xaraWhere
 		}
-		return p, nil, fmt.Errorf("not installed: %s (run 'hamstack install')", strings.Join(missing, ", "))
+		warns = append(warns, fmt.Sprintf("not installed: %s; its service will not run until it is (%s)", m, how))
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -258,7 +259,7 @@ func buildPlan() (units.Plan, []string, error) {
 		if !ok {
 			return p, nil, fmt.Errorf("no station: add one with 'hamstack station add ID --callsign YOURCALL' (or 'hamstack station import-pat')")
 		}
-		if cfg.PatEnabled() {
+		if p.Config.PatEnabled() {
 			if _, err := os.Stat(st.PatConfig); err != nil {
 				return p, nil, fmt.Errorf("station %s: Pat config %s not found", st.ID, st.PatConfig)
 			}
@@ -377,11 +378,36 @@ func installUnits(p units.Plan) error {
 	return err
 }
 
+// ensureUnits writes the services when starting one that was never written (a new setup, or one changed since),
+// instead of sending the operator off to another command.
+func ensureUnits(verb string, ss []units.Service) error {
+	if verb != "start" && verb != "restart" && verb != "enable" {
+		return nil
+	}
+	for _, s := range ss {
+		if svc.Status(s.Unit()).Load != "not-found" {
+			continue
+		}
+		p, warns, err := buildPlan()
+		if err != nil {
+			return err
+		}
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, "warning:", w)
+		}
+		return installUnits(p)
+	}
+	return nil
+}
+
 // controlQuiet runs a systemctl verb on services in dependency order without printing.
 func controlQuiet(verb string, ss []units.Service) error {
 	ss = slices.Clone(ss)
 	if verb == "stop" || verb == "disable" {
 		slices.Reverse(ss)
+	}
+	if err := ensureUnits(verb, ss); err != nil {
+		return err
 	}
 	for _, s := range ss {
 		if svc.Status(s.Unit()).Load == "not-found" {
@@ -598,6 +624,13 @@ func cmdControl(verb string, args []string) error {
 	if verb == "stop" || verb == "disable" {
 		ss = slices.Clone(ss)
 		slices.Reverse(ss) // dependents first
+	}
+	if len(ss) == 0 && verb == "start" {
+		fmt.Println("Nothing to start: no radio, station or dashboard is set up. Programs such as fldigi run from the menu or the command line; add a radio with 'hamstack setup'.")
+		return nil
+	}
+	if err := ensureUnits(verb, ss); err != nil {
+		return err
 	}
 	for _, s := range ss {
 		if svc.Status(s.Unit()).Load == "not-found" {

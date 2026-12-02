@@ -307,14 +307,14 @@ func TestSettingsGoBackToTheirDefaults(t *testing.T) {
 		t.Fatalf("no setting %s", key)
 		return tui.Setting{}
 	}
-	if s := find("pat"); s.Changed || s.Default != "on" {
+	if s := find("pat"); s.Changed || s.Default != "on once a station is added" {
 		t.Errorf("Pat at its default: %+v", s)
 	}
 	b.SetSetting("pat", "")
 	if s := find("pat"); !s.Changed || s.Value != "off" {
 		t.Errorf("Pat turned off differs from its default: %+v", s)
 	}
-	if msg, err := b.SetSetting("pat", "default"); err != nil || !strings.Contains(msg, "back to its default (on)") {
+	if msg, err := b.SetSetting("pat", "default"); err != nil || !strings.Contains(msg, "back to its default (on once a station is added)") {
 		t.Fatalf("%q %v", msg, err)
 	}
 	if s := find("pat"); s.Changed || s.Value != "on" {

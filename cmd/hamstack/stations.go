@@ -1,8 +1,11 @@
 package main
 
 import (
+	"strings"
+
 	"flag"
 	"fmt"
+	"github.com/ATCUSA/hamstack/internal/versions"
 	"os"
 	"path/filepath"
 	"text/tabwriter"
@@ -160,7 +163,7 @@ func stationAdd(cfg config.Config, args []string) error {
 	if len(args) == 0 || len(args[0]) == 0 || args[0][0] == '-' {
 		return fmt.Errorf("usage: hamstack station add ID --callsign CALL [--name LABEL] [--pat-config FILE] [--addr HOST:PORT] [--access local|network|all]")
 	}
-	id := args[0]
+	id := strings.ToLower(args[0]) // "Home" is meant as "home"
 	fs := flag.NewFlagSet("station add", flag.ContinueOnError)
 	call := fs.String("callsign", "", "callsign (required)")
 	name := fs.String("name", "", "label")
@@ -186,6 +189,40 @@ func stationAdd(cfg config.Config, args []string) error {
 	} else {
 		fmt.Printf("switch to it with: hamstack use %s\n", st.ID)
 	}
+	return stationReady(cfg)
+}
+
+// stationReady finishes what a station needs instead of leaving it to the operator: Pat, when it is not installed
+// (offered in a terminal, its plan shown), and the services rewritten when some are already in place.
+func stationReady(cfg config.Config) error {
+	if !cfg.PatEnabled() {
+		return nil
+	}
+	if _, err := versions.Which("pat"); err != nil {
+		if !stdinIsTerminal() {
+			fmt.Println("Pat (Winlink) is not installed yet: hamstack install pat")
+			return nil
+		}
+		fmt.Println("\nPat (the Winlink program) is not installed yet. Its plan:")
+		if err := cmdInstall([]string{"pat"}); err != nil {
+			fmt.Fprintln(os.Stderr, "Pat was not installed:", err, "(later: hamstack install pat)")
+			return nil
+		}
+	}
+	if svc.Available() != nil || svc.Status("hamstack-web.service").Load == "not-found" && svc.Status("hamstack-pat.service").Load == "not-found" {
+		return nil // no services yet: hamstack start writes them
+	}
+	p, warns, err := buildPlan()
+	if err != nil {
+		return err
+	}
+	for _, w := range warns {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	if err := installUnits(p); err != nil {
+		return err
+	}
+	fmt.Println("Start Pat with: hamstack start pat")
 	return nil
 }
 

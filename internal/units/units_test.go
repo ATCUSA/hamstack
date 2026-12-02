@@ -13,7 +13,7 @@ import (
 
 func cfgWith(t *testing.T, rigs ...config.Rig) config.Config {
 	t.Helper()
-	var c config.Config
+	c := config.Config{Stations: []config.Station{{ID: "k0test", Callsign: "K0TEST"}}} // Pat runs once there is a station
 	for _, r := range rigs {
 		if err := c.AddRig(r); err != nil {
 			t.Fatal(err)
@@ -108,9 +108,12 @@ func TestOnlyNeededUnitsGenerated(t *testing.T) {
 	if got := Generate(planFor(t, rigOnly)); len(got) != 1 || got[rigctldTemplate] == "" {
 		t.Errorf("rig control only: %v", keys(got))
 	}
-	patOnly := config.Config{}
+	patOnly := cfgWith(t)
 	if got := Generate(planFor(t, patOnly)); len(got) != 1 || got[patUnitFile] == "" {
 		t.Errorf("pat only: %v", keys(got))
+	}
+	if got := Generate(planFor(t, config.Config{})); len(got) != 0 {
+		t.Errorf("no station, no radio: nothing to run, Pat included: %v", keys(got))
 	}
 }
 

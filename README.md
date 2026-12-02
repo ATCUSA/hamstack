@@ -71,7 +71,7 @@ an HF rig with Mercury and a VHF/UHF rig.
     hamstack rig identify vhf              # unplug / replug to find (or re-find) its USB devices
     hamstack rig disable vhf               # keep it in the config but do not run it
     hamstack rig set hf modem none         # also: name, profile, bands, cat, audio
-    hamstack pat on|off                    # Winlink client, shared by all rigs
+    hamstack pat on|off                    # Winlink client, shared by all rigs (runs once a station is added)
 
 `setup winlink` creates the first rig for you. Systemd units are templates (`hamstack-rigctld@hf`,
 `hamstack-mercury@hf`) so adding a rig never needs new unit files, and they hold no device paths: each

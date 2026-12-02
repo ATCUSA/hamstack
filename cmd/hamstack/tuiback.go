@@ -719,7 +719,7 @@ func (backend) Settings() []tui.Setting {
 		{Key: "desktop", Label: "Whole-desktop VNC setup", Value: "check / install", Kind: tui.SettingExec, Args: []string{"web", "on", "--desktop"}, Hint: "checks compatibility; app or full desktop in browser"},
 		{Key: "web-password", Label: "Dashboard password", Value: "change", Kind: tui.SettingExec, Args: []string{"web", "password"}, Hint: "password entered in terminal; stored hashed"},
 
-		{Key: "pat", Label: "Pat (Winlink client)", Value: onOff(cfg.PatEnabled()), Kind: tui.SettingToggle, Hint: "run Pat as a service"},
+		{Key: "pat", Label: "Pat (Winlink client)", Value: onOff(!cfg.NoPat), Kind: tui.SettingToggle, Hint: "run Pat as a service once a station (a callsign) is added"},
 		{Key: "ui", Label: "Mercury's UI port on the network", Value: onOff(cfg.UI), Kind: tui.SettingToggle, Level: tui.SettingExpert, Hint: "the port the mercury-qt program connects to (not a web page): it listens on every interface with no password and no encryption; Settings, Network can hold it to this computer or the local network with the firewall (also turns Data2G's page on)"},
 		{Key: "grid", Label: "Grid square", Value: cfg.EffectiveGrid(), Kind: tui.SettingText, Hint: gridHint},
 	}
@@ -1146,12 +1146,13 @@ func offerFirstRunSetup(in io.Reader, out io.Writer, needsSetup, interactive boo
 			fmt.Fprintf(out, "Okay: open %s and log in with the password you just set.\n", url)
 			os.Exit(0)
 		}
+		// A step that fails (a download, a program) never takes hamstack or its dashboard with it: both are in place.
 		if err := firstRunGuided(a, setupOpts{}); err != nil {
-			return err
+			fmt.Fprintf(out, "\nThe setup stopped: %v\nhamstack and its dashboard (%s) are installed and running; finish there, in the interface, or run 'hamstack setup' again.\n", err, url)
 		}
 	case "2":
 		if err := firstRunGuided(a, setupOpts{noDashboard: true}); err != nil {
-			return err
+			fmt.Fprintf(out, "\nThe setup stopped: %v\nhamstack is installed; finish in the interface, or run 'hamstack setup' again.\n", err)
 		}
 		fmt.Fprintln(out, "\nThe web dashboard can be added any time: in the interface, Settings, Remote access (or: hamstack dashboard on).")
 	default:

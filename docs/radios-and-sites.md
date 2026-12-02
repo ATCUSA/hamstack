@@ -11,7 +11,7 @@ an HF rig with Mercury and a VHF/UHF rig.
     hamstack rig identify vhf              # unplug / replug to find (or re-find) its USB devices
     hamstack rig disable vhf               # keep it in the config but do not run it
     hamstack rig set hf modem none         # also: name, profile, alt, bands, cat, audio
-    hamstack pat on|off                    # Winlink client, shared by all rigs
+    hamstack pat on|off                    # Winlink client, shared by all rigs (runs once a station is added)
 
 ### The Radios page
 

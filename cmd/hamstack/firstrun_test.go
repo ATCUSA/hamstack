@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -68,6 +69,15 @@ func TestFirstRunPaths(t *testing.T) {
 	}
 	if strings.Join(calls, "; ") != "guided without the dashboard" || !strings.Contains(out.String(), "Settings, Remote access") {
 		t.Errorf("terminal path: %v\n%s", calls, out.String())
+	}
+	// A failed step (a download) leaves hamstack and its dashboard in place and goes on to the interface.
+	firstRunGuided = func(*asker, setupOpts) error { return errors.New("download failed") }
+	out.Reset()
+	if err := offerFirstRunSetup(strings.NewReader("1\ny\ny\ny\n"), &out, true, true); err != nil {
+		t.Fatalf("a failed step is not the end of the first run: %v", err)
+	}
+	if !strings.Contains(out.String(), "download failed") || !strings.Contains(out.String(), "dashboard (https://k0test.local/) are installed") {
+		t.Errorf("it says what stopped and what is in place:\n%s", out.String())
 	}
 }
 

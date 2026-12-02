@@ -112,7 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
   return j.result;
  }
  async function accountsDo(body,after){try{const res=await accountsPost(body);if(typeof res==="string")toast(res);if(after)after(res);else renderAccounts()}catch(e){if(e.message)toast(e.message,true)}}
- const levelName={member:"member: uses the station, changes no settings",admin:"admin: also changes settings",owner:"owner: everything"};
+ const levelName={member:"member: watches; operates only what it is granted",admin:"admin: also changes settings",owner:"owner: everything"};
  async function renderAccounts(){
   let st;try{const r=await fetch("/api/accounts",{cache:"no-store"});if(r.status===401){location.href="/login";return}st=await r.json()}catch(e){if(current==="Accounts")panel.replaceChildren(card("Accounts unavailable",e.message));return}
   if(current!=="Accounts")return;

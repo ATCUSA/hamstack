@@ -21,7 +21,18 @@ func TestBrowserPreview(t *testing.T) {
 	h, _ := HashPassword("preview-pass")
 	_ = SavePasswordHash(pwf, h)
 	_ = AddAccount(pwf, "k0club", Member, "k0club-pass")
-	server := New(be, Options{PasswordFile: pwf})
+	_ = SetGroup(pwf, "eoc", []string{"k0club"})
+	_ = SetGrant(pwf, "@eoc", "rig:ftdx10", Operate)
+	server := New(be, Options{PasswordFile: pwf, PublicStatus: func() bool { return true }, AuditFile: t.TempDir() + "/audit.log"})
+	// A member logged in and asking for the radio the owner holds, so the locks bar shows a request.
+	server.sessions[hashToken("member")] = time.Now().Add(time.Hour)
+	if all, _ := LoadAccounts(pwf); len(all) > 1 {
+		server.who[hashToken("member")] = loginOf{Name: "k0club", Print: all[1].print()}
+	}
+	server.locks["ftdx10"] = &radioLock{Holder: OwnerName, Since: time.Now(),
+		Request: &lockRequest{By: "k0club", At: time.Now(), Deadline: time.Now().Add(4 * time.Minute)}}
+	server.audit("owner", "192.0.2.10", "login", "")
+	server.audit("k0club", "192.0.2.11", "lock.request", "ftdx10 from owner")
 	server.sessions[hashToken("preview")] = time.Now().Add(time.Hour)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: "preview"})

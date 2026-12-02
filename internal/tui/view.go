@@ -336,6 +336,7 @@ func (m model) servicesView() ([]string, int) {
 			"",
 			"It asks a few questions (radio, callsign, grid square), installs what is missing, starts everything and checks it,",
 			"right here in this terminal, showing every command before it runs. Or set things up piece by piece from the tabs above.",
+			"Prefer a browser? The web dashboard is in Settings, Remote access (or run: hamstack dashboard on).",
 			"")
 	}
 	if len(m.svcs) == 0 {

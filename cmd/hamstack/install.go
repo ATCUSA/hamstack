@@ -46,7 +46,7 @@ var installable = []string{install.Hamlib, install.Pat, install.Mercury, install
 
 // custom are the programs with a plan of their own in the install package; the rest use the catalog's recipe.
 func customPlan(name string) bool {
-	return slices.Contains(installable, name) || name == install.Data2G
+	return slices.Contains(installable, name) || name == install.Data2G || name == install.Ragtime
 }
 
 // canBuildFromSource reports whether --from-source can build a program: hamlib and Direwolf have their own
@@ -208,6 +208,16 @@ func buildInstallStepsSrc(names []string, force bool, fromSource map[string]bool
 			s, err = install.PatPlan(ctx, env)
 		case install.Data2G:
 			s, err = install.Data2GPlan(ctx, env)
+		case install.Ragtime:
+			if env.Arch == "amd64" && !fromSource[n] {
+				s, err = install.RagtimePlan(ctx, env) // the release's AppImage
+				break
+			}
+			var latest string
+			latest, _ = versions.Latest(ctx, pkg) // elsewhere, or asked for: built from source
+			var nt string
+			s, nt, err = install.AppPlan(ctx, env, pkg, latest, true)
+			notice = joinNotices(notice, nt)
 		default:
 			var latest string
 			if len(env.DistroPackages(pkg)) == 0 || fromSource[n] {

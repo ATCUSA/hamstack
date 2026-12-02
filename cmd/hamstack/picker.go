@@ -38,6 +38,9 @@ func installMethod(p catalog.Package, env install.Env) string {
 		if p.Name == "data2g" {
 			return "downloaded (prebuilt, with its own libraries)"
 		}
+		if p.Name == "ragtime" {
+			return "downloaded on x86-64 (AppImage), built from source elsewhere"
+		}
 		return "downloaded or built from source"
 	case len(pkgs) > 0 && p.Source != nil:
 		return "distribution package, or built from source"

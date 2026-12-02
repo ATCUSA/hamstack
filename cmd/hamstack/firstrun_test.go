@@ -22,11 +22,11 @@ func TestFirstRunOffer(t *testing.T) {
 		t.Errorf("set up already: %v %q", err, out.String())
 	}
 
-	// Declined: told how to start it later, and not asked again.
-	if err := offerFirstRunSetup(strings.NewReader("n\n"), &out, true, true); err != nil {
+	// Not now: told how to start either way later, and not asked again.
+	if err := offerFirstRunSetup(strings.NewReader("3\n"), &out, true, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Welcome to hamstack", "Run the guided setup now?", "hamstack setup winlink"} {
+	for _, want := range []string{"Welcome to hamstack", "With the web dashboard", "From the terminal only", "hamstack setup winlink", "hamstack dashboard on"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -37,6 +37,37 @@ func TestFirstRunOffer(t *testing.T) {
 	out.Reset()
 	if err := offerFirstRunSetup(strings.NewReader("y\n"), &out, true, true); err != nil || out.Len() != 0 {
 		t.Errorf("asked a second time: %v %q", err, out.String())
+	}
+}
+
+// The two ways in: the dashboard first (then the rest here, if wanted), or the terminal alone without the dashboard
+// question.
+func TestFirstRunPaths(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	oldDash, oldGuided, oldURL := firstRunDashboard, firstRunGuided, firstRunURL
+	defer func() { firstRunDashboard, firstRunGuided, firstRunURL = oldDash, oldGuided, oldURL }()
+	var calls []string
+	firstRunDashboard = func(access string) error { calls = append(calls, "dashboard "+access); return nil }
+	firstRunGuided = func(_ *asker, o setupOpts) error {
+		calls = append(calls, map[bool]string{true: "guided without the dashboard", false: "guided"}[o.noDashboard])
+		return nil
+	}
+	firstRunURL = func() string { return "https://k0test.local/" }
+	var out bytes.Buffer
+	// 1, from the network, then the rest here, then the interface.
+	if err := offerFirstRunSetup(strings.NewReader("1\ny\ny\ny\n"), &out, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(calls, "; ") != "dashboard network; guided" || !strings.Contains(out.String(), "https://k0test.local/") {
+		t.Errorf("dashboard path: %v\n%s", calls, out.String())
+	}
+	calls = nil
+	out.Reset()
+	if err := offerFirstRunSetup(strings.NewReader("2\ny\n"), &out, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(calls, "; ") != "guided without the dashboard" || !strings.Contains(out.String(), "Settings, Remote access") {
+		t.Errorf("terminal path: %v\n%s", calls, out.String())
 	}
 }
 

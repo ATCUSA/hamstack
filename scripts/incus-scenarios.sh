@@ -337,8 +337,9 @@ sc_tui() {
   tmux kill-session -t "$t" 2>/dev/null     # only our own session: never the whole tmux server
   tmux new-session -d -s "$t" -x 110 -y 30 "env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS PATH=$PATH hamstack"
   sleep 3
-  grep -q "Run the guided setup now" <(cap) && ok "first run offers the guided setup before anything else" || bad "no first-run offer: $(cap | head -8 | tr '\n' '|')"
-  snd n; snd Enter; sleep 2
+  grep -q "How do you want to use it" <(cap) && ok "first run offers the two ways in before anything else" || bad "no first-run offer: $(cap | head -8 | tr '\n' '|')"
+  grep -q "With the web dashboard" <(cap) && grep -q "From the terminal only" <(cap) && ok "the web dashboard, or the terminal only" || bad "the two paths are not offered"
+  snd 3; snd Enter; sleep 2
   check "declining is remembered" test -f ~/.config/hamstack/.declined-first-run
   grep -q "Welcome to hamstack" <(cap) && ok "a fresh install is welcomed" || bad "no welcome screen: $(cap | head -5 | tr '\n' '|')"
   grep -q "Enter" <(cap) && ok "and told how to start the guided setup" || bad "welcome does not mention Enter"

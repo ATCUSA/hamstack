@@ -5,8 +5,15 @@ tool: install packages, write configs, run services as systemd user units.
 Early development; see the roadmap below.
 
 ## Quick start
-Run `hamstack` in a terminal. On a fresh install it offers the guided setup before anything else (and the interface's welcome
-screen starts it with Enter); decline once and it is not offered again, but `hamstack setup winlink` is always there.
+Run `hamstack` in a terminal. On a fresh install it asks how you want to use it:
+
+1. **With the web dashboard:** the dashboard is set up first (HTTPS, a password, this computer or your network), and
+   its address shown; then set up the radio and programs in the browser, or carry on in the terminal.
+2. **From the terminal only:** the guided setup (radio, callsign, programs) and the terminal interface; hamstack is a
+   convenient installer and manager. The dashboard can be added any time (interface: Settings, Remote access, or
+   `hamstack dashboard on`).
+
+Choose "not now" and it is not asked again; `hamstack setup winlink` and `hamstack dashboard on` are always there.
 The guided setup compares the distribution's hamlib and Direwolf with the newest release and lets you choose whether to build
 the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib).
 
@@ -137,6 +144,12 @@ hamstack fetches the project's release, checks its sha256, unpacks it to its app
 2.39 or newer: Debian 13, Fedora 40, Ubuntu 24.04) and links the launcher as `~/.local/bin/data2g` (`data2g` opens the GUI, `data2g host` and
 `data2g web` run the headless and browser front ends). It is also a rig modem: see "Data2G as a rig's modem" below.
 Tested: installed from the real release on x86_64 and aarch64 and run (`data2g host --help`); not run on the air.
+
+Ragtime (chat, file transfer and voice over Data2G, and over other KISS modems such as Mercury; by Jeff Baitis) is
+suggested with Data2G. On x86-64 hamstack downloads its release AppImage (sha256-checked, needs glibc 2.39 or newer)
+and unpacks it once into its app folder, so it needs no FUSE; on other machines (a Raspberry Pi) it is built from
+source (`hamstack install ragtime`; upstream builds on Ubuntu 24.04 and Fedora 44, and the Arch dependencies are
+untested). Its releases are betas, which hamstack takes as the newest release.
 
 A source build shows what it will install and where it downloads from first. Programs that cannot print their version without a display (the Qt
 applications) have it read from the package database, or from a record hamstack keeps for its own builds.

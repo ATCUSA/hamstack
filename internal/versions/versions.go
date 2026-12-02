@@ -206,7 +206,13 @@ func Latest(ctx context.Context, pkg catalog.Package) (string, error) {
 	if pkg.Repo == "" {
 		return "", ErrNoUpstream
 	}
-	tag, err := latestRelease(ctx, pkg.Repo)
+	var tag string
+	var err error
+	if pkg.Prerelease {
+		tag, _, err = NewestReleaseAssets(ctx, pkg.Repo)
+	} else {
+		tag, err = latestRelease(ctx, pkg.Repo)
+	}
 	if err != nil && !IsRateLimit(err) {
 		tag, err = latestTag(ctx, pkg.Repo)
 	}
@@ -227,6 +233,34 @@ type Asset struct {
 	Name   string
 	URL    string
 	SHA256 string // hex digest published by GitHub; empty if unavailable
+}
+
+// NewestReleaseAssets is ReleaseAssets for a project whose releases are prereleases: the newest release that is not
+// a draft, prerelease or not.
+func NewestReleaseAssets(ctx context.Context, repo string) (string, []Asset, error) {
+	var list []struct {
+		Tag    string `json:"tag_name"`
+		Draft  bool   `json:"draft"`
+		Assets []struct {
+			Name   string `json:"name"`
+			URL    string `json:"browser_download_url"`
+			Digest string `json:"digest"`
+		} `json:"assets"`
+	}
+	if err := getJSON(ctx, apiBase+"/repos/"+repo+"/releases?per_page=10", &list); err != nil {
+		return "", nil, err
+	}
+	for _, r := range list {
+		if r.Draft || r.Tag == "" {
+			continue
+		}
+		var out []Asset
+		for _, a := range r.Assets {
+			out = append(out, Asset{Name: a.Name, URL: a.URL, SHA256: strings.TrimPrefix(a.Digest, "sha256:")})
+		}
+		return r.Tag, out, nil
+	}
+	return "", nil, fmt.Errorf("%s has no release", repo)
 }
 
 // ReleaseAssets returns the latest release tag of repo and its assets.

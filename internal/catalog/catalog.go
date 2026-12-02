@@ -16,7 +16,9 @@ type Package struct {
 	// feed. Some projects keep a stale GitHub mirror, so the real home has to be used for their versions.
 	Repo      string
 	TagPrefix string
-	SF        *SourceForge
+	// Prerelease takes a project's newest release even when GitHub marks it a prerelease (Ragtime publishes only betas).
+	Prerelease bool
+	SF         *SourceForge
 
 	// Requires must be installed for this one to work; Suggests are worth installing with it. Conflicts cannot
 	// be installed together (they provide the same program).
@@ -192,8 +194,28 @@ var All = []Package{
 		Name: "data2g", Desc: "Data2G: fast HF data modem; Pat drives it like VARA, but both ends need Data2G", Category: "modem", Binary: "data2g",
 		Version: ver(`(\d+\.\d+\.\d+)`), NoVersionFlag: true,
 		Repo: "arodland/Data2G", TagPrefix: "v",
-		Suggests: []string{"pat"},
+		Suggests: []string{"pat", "ragtime"},
 		// No source recipe: the project's release is a self-contained download with its own Qt and Hamlib.
+	},
+	{
+		// On x86-64 the release's AppImage is downloaded (install.RagtimePlan); elsewhere (a Raspberry Pi) it is built.
+		Name: "ragtime", Desc: "Ragtime: chat, file transfer and voice over Data2G (and other KISS modems)", Category: "modem", Binary: "ragtime",
+		Version: ver(`(\d+\.\d+\.\d+)`), NoVersionFlag: true,
+		Repo: "baitisj/ragtime", TagPrefix: "v", Prerelease: true,
+		Suggests: []string{"data2g"},
+		Source: &Source{
+			URL: "https://github.com/baitisj/ragtime/archive/refs/tags/{tag}.tar.gz", Tag: "v{version}", Build: "cmake",
+			// -DRAGTIME_WERROR=OFF: warnings stop the build by default, and a compiler upstream has not tried can warn.
+			Args: []string{"-DRAGTIME_WERROR=OFF"},
+			Deps: map[string][]string{
+				"debian": {"build-essential", "cmake", "pkg-config", "git", "libwxgtk3.2-dev", "libgtk-3-dev", "libhamlib-dev", "libpipewire-0.3-dev",
+					"libopenjp2-7-dev", "libwebp-dev", "libheif-dev", "libheif-plugin-libde265"},
+				"fedora": {"gcc-c++", "cmake", "pkgconf-pkg-config", "git", "wxGTK-devel", "libde265-devel", "libheif-devel", "openjpeg2-devel",
+					"libwebp-devel", "pipewire-devel", "hamlib-devel"},
+				"arch": {"base-devel", "cmake", "git", "wxwidgets-gtk3", "hamlib", "pipewire", "libheif", "openjpeg2", "libwebp"},
+			},
+			Notes: "Ragtime is a wxWidgets program; the build also fetches its voice codec (libsotto) at a pinned commit. Upstream builds and tests it on Ubuntu 24.04 and Fedora 44; the Arch dependencies are hamstack's guess.",
+		},
 	},
 	{
 		// The original author stopped distributing xara and removed its code; the fork below is maintained (MIT). It

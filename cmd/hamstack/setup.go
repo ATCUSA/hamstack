@@ -80,6 +80,7 @@ type setupOpts struct {
 	components, radio, call, stationID, ui, grid string
 	skipInstall, yes, dry                        bool
 	allowSource, skipGroups                      bool
+	noDashboard                                  bool // the terminal-only path: do not offer the web dashboard
 }
 
 func runSetup(a *asker, o setupOpts) error {
@@ -245,7 +246,7 @@ func runSetup(a *asker, o setupOpts) error {
 		}
 	}
 
-	if !o.yes && !o.skipInstall && !cfg.RunsWeb() && a.confirm("Enable the HTTPS dashboard and browser VNC? (self-signed certificate, password required)", false) {
+	if !o.yes && !o.skipInstall && !o.noDashboard && !cfg.RunsWeb() && a.confirm("Enable the HTTPS dashboard and browser VNC? (self-signed certificate, password required)", false) {
 		desktop := a.confirm("Also install whole-desktop sharing? (compatibility will be checked)", false)
 		args := []string{}
 		if desktop {

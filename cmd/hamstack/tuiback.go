@@ -1092,8 +1092,24 @@ func firstRunMarker() string {
 	return filepath.Join(d, ".declined-first-run")
 }
 
-// offerFirstRunSetup suggests the guided setup the first time hamstack is started in a terminal with
-// nothing configured.
+// What the first run calls to do its work: variables, so a test can see which path it took without changing the
+// computer.
+var (
+	firstRunDashboard = func(access string) error { return webOn([]string{"--access", access}) }
+	firstRunGuided    = runSetup
+	firstRunURL       = func() string {
+		if cfg, err := config.Load(); err == nil && cfg.Web != nil {
+			w := *cfg.Web
+			w.Access = cfg.NetworkAccess("web", w.EffectiveAccess())
+			return webURL(w)
+		}
+		return ""
+	}
+)
+
+// offerFirstRunSetup is the first start in a terminal with nothing configured: two ways in. With the web dashboard,
+// it is set up first and the rest can be done there or here; from the terminal alone, hamstack is an installer and
+// a terminal interface, and the dashboard can be added later.
 func offerFirstRunSetup(in io.Reader, out io.Writer, needsSetup, interactive bool) error {
 	if !needsSetup || !interactive {
 		return nil
@@ -1105,19 +1121,46 @@ func offerFirstRunSetup(in io.Reader, out io.Writer, needsSetup, interactive boo
 		}
 	}
 	a := &asker{in: bufio.NewReader(in), out: out}
-	fmt.Fprintln(out, "Welcome to hamstack. Nothing is set up yet.")
-	fmt.Fprintln(out, "The guided setup asks a few questions (radio, callsign, grid square), installs what is missing,")
-	fmt.Fprintln(out, "starts everything, and checks it. It shows every command before running it and asks first.")
-	if !a.confirm("Run the guided setup now?", true) {
+	fmt.Fprintln(out, "Welcome to hamstack. Nothing is set up yet. How do you want to use it?")
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "  1) With the web dashboard: manage the station from a browser, on this computer or from your network.")
+	fmt.Fprintln(out, "     It is set up first (HTTPS and a password); then set up the radio and programs there, or here.")
+	fmt.Fprintln(out, "  2) From the terminal only: hamstack installs and runs the programs, and its terminal interface")
+	fmt.Fprintln(out, "     manages them. You can add the dashboard any time (interface: Settings, Remote access).")
+	fmt.Fprintln(out, "  3) Not now")
+	fmt.Fprintln(out)
+	choice, _ := a.line("Choice [1]: ")
+	switch strings.TrimSpace(choice) {
+	case "", "1":
+		access := "local"
+		if a.confirm("Reach the dashboard from other computers on your network (not only this one)?", true) {
+			access = "network"
+		}
+		if err := firstRunDashboard(access); err != nil {
+			return err
+		}
+		url := firstRunURL()
+		fmt.Fprintln(out)
+		fmt.Fprintf(out, "The dashboard is at %s (your browser asks once to accept its certificate).\n", url)
+		if !a.confirm("Set up the radio and programs here in the terminal now? (No: do it in the dashboard)", true) {
+			fmt.Fprintf(out, "Okay: open %s and log in with the password you just set.\n", url)
+			os.Exit(0)
+		}
+		if err := firstRunGuided(a, setupOpts{}); err != nil {
+			return err
+		}
+	case "2":
+		if err := firstRunGuided(a, setupOpts{noDashboard: true}); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "\nThe web dashboard can be added any time: in the interface, Settings, Remote access (or: hamstack dashboard on).")
+	default:
 		if marker != "" {
 			_ = os.MkdirAll(filepath.Dir(marker), 0o755)
 			_ = os.WriteFile(marker, nil, 0o644)
 		}
-		fmt.Fprintln(out, "Okay. Start it any time with: hamstack setup winlink   (or press w in the interface)")
+		fmt.Fprintln(out, "Okay. Start any time: hamstack setup winlink (terminal), or hamstack dashboard on (web dashboard).")
 		return nil
-	}
-	if err := runSetup(a, setupOpts{}); err != nil {
-		return err
 	}
 	fmt.Fprintln(out)
 	if !a.confirm("Open the interface?", true) {

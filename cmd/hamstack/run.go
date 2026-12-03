@@ -149,8 +149,16 @@ func resolveCAT(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) (strin
 // card is found by USB identity first (card numbers and ids can change between boots and ports), then
 // by its saved ALSA id, then by the profile's hints.
 func resolveAudio(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) string {
+	if strings.HasPrefix(r.Audio, "pipe:") { // Data2G's named pipes, set on purpose: even on the "No radio" profile
+		return r.Audio
+	}
 	if prof.Audio.Null {
 		return ""
+	}
+	if strings.Contains(r.Audio, ":") {
+		// An ALSA device named outright ("plughw:CARD=Loopback,DEV=1"): a card whose radio audio is not its first
+		// device, or the kernel's loopback card wiring two test rigs together.
+		return r.Audio
 	}
 	alsa := func(id string) string { return "plughw:CARD=" + id + ",DEV=0" }
 	if r.AudioUSB != "" {
@@ -174,7 +182,12 @@ func resolveAudio(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) stri
 			}
 		}
 	}
-	dev, _ := audio.Resolve(prof.Audio.CardHints)
+	dev, found := audio.Resolve(prof.Audio.CardHints)
+	if !found && r.Audio == "" && r.AudioUSB == "" && len(snap.Sounds) == 1 {
+		// Nothing chosen and the radio's model names no card: a radio interface is a USB sound card, and with only
+		// one plugged in, that is it.
+		return alsa(snap.Sounds[0].ID)
+	}
 	return dev
 }
 
@@ -231,7 +244,15 @@ func runMercury(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	}
 	audioDev, audioOut := modemAudio(rig, prof, snap)
 	ini := filepath.Join(rigDir, "mercury.ini")
-	if err := os.WriteFile(ini, []byte(units.MercuryConfigIO(cfg, rig, prof, st, audioDev, audioOut, stateDir())), 0o644); err != nil {
+	iniCfg := cfg
+	if !cfg.UI && mercuryUIInstalled() { // the UI port for Mercury UI in the dashboard, held to this computer
+		if err := mercuryUIGuard(cfg, rig); err != nil {
+			fmt.Fprintf(os.Stderr, "hamstack: rig %s: Mercury's UI port is not opened for Mercury UI: %v\n", rig.ID, err)
+		} else {
+			iniCfg.UI = true
+		}
+	}
+	if err := os.WriteFile(ini, []byte(units.MercuryConfigIO(iniCfg, rig, prof, st, audioDev, audioOut, stateDir())), 0o644); err != nil {
 		return err
 	}
 	// Type=simple counts a unit as started when it is spawned, and rigctld needs a moment to open its

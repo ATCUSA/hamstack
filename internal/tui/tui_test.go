@@ -695,7 +695,7 @@ func TestWelcomeAndGuidedSetup(t *testing.T) {
 		t.Errorf("a fresh install is welcomed, not shown an empty table:\n%s", v)
 	}
 	m = press(m, "w")
-	if !slices.Equal(lastExec(m), []string{"setup", "winlink"}) {
+	if !slices.Equal(lastExec(m), []string{"setup"}) {
 		t.Errorf("w runs the guided setup in the terminal: %v", lastExec(m))
 	}
 	m = settle(m, execDoneMsg{})

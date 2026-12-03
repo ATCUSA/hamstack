@@ -278,3 +278,14 @@ func TestPatNeedsAStation(t *testing.T) {
 		t.Error("and can be turned off")
 	}
 }
+
+// A rig on Data2G's named pipes cannot be switched to a modem that would take the pipes for a sound card.
+func TestPipeAudioOnlyForData2G(t *testing.T) {
+	r := Rig{ID: "a", Modem: Data2G, Alt: []string{Ardopcf}, Audio: "pipe:/x,/y"}
+	if err := r.SwitchModem(Ardopcf); err == nil || r.Modem != Data2G {
+		t.Errorf("switched to ardopcf on pipes: %v %s", err, r.Modem)
+	}
+	if err := r.PipeAudioFor(Data2G); err != nil {
+		t.Error(err)
+	}
+}

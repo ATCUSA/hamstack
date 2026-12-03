@@ -18,16 +18,18 @@ func init() {
 	}
 }
 
-const usage = `hamstack - set up and manage amateur radio software (Winlink first)
+const usage = `hamstack - install and manage ham radio software on Linux, at the radio or headless
 
 Usage:
   hamstack version                   build identity
+  hamstack demo [on --modem M | off]                 two simulated radios wired together (kernel loopback card): try modems with no radio
+  hamstack report [--since T] [--until T] [--lines N] [FILE]   a zip for a bug report: logs, configs, doctor, devices; callsigns, names and secrets hidden
   hamstack updates                   shared installed-app and hamstack release inventory
   hamstack updates self [--dry-run] [--yes]   verified self-update with rollback binary
   hamstack maintenance               review pending restarts, login changes and confirmed reboot
   hamstack versions [--offline]      installed vs latest upstream versions
   hamstack tui                       the single-window interface (also: run hamstack with no arguments)
-  hamstack setup winlink [--components LIST] [--radio ID] [--callsign CALL] [--ui on|off] [--skip-install] [--yes] [--dry-run]
+  hamstack setup [--components LIST] [--radio ID] [--callsign CALL] [--ui on|off] [--skip-install] [--yes] [--dry-run]
                                      guided setup: radio, station, install, services, check, start
   hamstack install [PROGRAM...|all] [--list] [--dry-run] [--yes] [--force]   (no names: choose from the list)
   hamstack install PROGRAM --from-source   build the newest release from source (installs compilers; slow)
@@ -41,7 +43,7 @@ Usage:
   hamstack rigs                      your radios and how each is wired up
   hamstack rig add ID --profile P [--modem mercury|data2g|ardopcf|direwolf] [--bands hf,vhf] [--cat DEVICE] [--audio CARD]
   hamstack rig remove|enable|disable|identify ID    identify = find its USB devices by unplug/replug
-  hamstack rig set ID KEY VALUE      keys: name, profile, modem, alt (other HF modems to switch to), bands, baud, cat, audio
+  hamstack rig set ID KEY VALUE      keys: name, profile, modem, alt (other HF modems to switch to), bands, baud, cat, audio (a card; an ALSA device: plughw:CARD=X,DEV=1; for Data2G, two pipes: pipe:IN,OUT)
   hamstack rig switch ID MODEM       run another of the rig's HF modems instead (stops the one it runs)
   hamstack rig profiles ID           the radio settings profile each program gets, and the radio's profiles
   hamstack audio level|device|test RIG   receive level and what to change; the shared card's device; a sharing check
@@ -89,7 +91,7 @@ Usage:
   hamstack direwolf [setup|set|show|edit]   configure a rig's Direwolf: modem speed, callsign, timing, digipeating, your own lines
   hamstack groups [fix [--yes]]      group memberships for serial and sound access (uucp/dialout, audio)
   hamstack doctor                    check everything is ready, with fixes
-  hamstack status                    state of rigctld, mercury, pat
+  hamstack status                    state of hamstack's services
   hamstack start|stop|restart [SERVICE|all]
   hamstack enable|disable [SERVICE|all]   start at login on/off
   hamstack logs SERVICE [-f]
@@ -224,6 +226,10 @@ func main() {
 		err = cmdLaunch(args)
 	case "logs":
 		err = cmdLogs(args)
+	case "demo":
+		err = cmdDemo(args)
+	case "report":
+		err = cmdReport(args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:

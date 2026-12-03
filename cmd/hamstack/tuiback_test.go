@@ -307,18 +307,16 @@ func TestSettingsGoBackToTheirDefaults(t *testing.T) {
 		t.Fatalf("no setting %s", key)
 		return tui.Setting{}
 	}
-	if s := find("pat"); s.Changed || s.Default != "on once a station is added" {
-		t.Errorf("Pat at its default: %+v", s)
-	}
+	// Pat on or off is setup's choice (Winlink or not), with no default to go back to: going back turned Pat on.
 	b.SetSetting("pat", "")
-	if s := find("pat"); !s.Changed || s.Value != "off" {
-		t.Errorf("Pat turned off differs from its default: %+v", s)
+	if s := find("pat"); s.Changed || s.Value != "off" {
+		t.Errorf("Pat turned off is a choice, not a changed setting: %+v", s)
 	}
-	if msg, err := b.SetSetting("pat", "default"); err != nil || !strings.Contains(msg, "back to its default (on once a station is added)") {
-		t.Fatalf("%q %v", msg, err)
+	if _, err := b.SetSetting("pat", "default"); err == nil {
+		t.Error("Pat has no default to go back to")
 	}
-	if s := find("pat"); s.Changed || s.Value != "on" {
-		t.Errorf("Pat is back on: %+v", s)
+	if s := find("pat"); s.Value != "off" {
+		t.Errorf("Pat stays off: %+v", s)
 	}
 	b.SetSetting("grid", "fn31pr")
 	if s := find("grid"); s.Changed || s.Default != "" {
@@ -347,11 +345,11 @@ func TestFullResetKeepsACopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg, err := resetDefaults()
-	if err != nil || !strings.Contains(msg, "Reset 3 things") || !strings.Contains(msg, "config.json.before-reset-") {
+	if err != nil || !strings.Contains(msg, "Reset 2 things") || !strings.Contains(msg, "config.json.before-reset-") {
 		t.Fatalf("%q %v", msg, err)
 	}
 	after := loadCfg()
-	if after.UI || after.NoPat || after.Network["mercury@hf/8300"] != config.AccessLocal {
+	if after.UI || !after.NoPat || after.Network["mercury@hf/8300"] != config.AccessLocal {
 		t.Errorf("after the reset: %+v", after)
 	}
 	dir, _ := config.Dir()

@@ -1,0 +1,111 @@
+# Make the Ubuntu 26.04 VM Pop!_OS 26.04: Pop's signing key and repositories, pinned as Pop!_OS pins them, then the
+# COSMIC desktop and Pop's defaults, logged in automatically so whole-desktop sharing has a session to share.
+# Only what the tests need: no recommended packages (office, games, fonts for every language), nothing built.
+- hosts: popos
+  become: true
+  vars:
+    pop_key_fpr: 63C46DF0140D738961429F4E204DD8AEC33A7AFF
+    pop_keyring: /etc/apt/trusted.gpg.d/pop-keyring-2017-archive.gpg # Pop's own path: pop-default-settings expects it
+  tasks:
+    - name: Pop's signing key
+      ansible.builtin.shell: |
+        set -e
+        t=$(mktemp -d); export GNUPGHOME=$t
+        curl -sf "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x{{ pop_key_fpr }}" -o $t/k.asc
+        gpg -q --import $t/k.asc
+        gpg --list-keys --with-colons | grep -q "^fpr:::::::::{{ pop_key_fpr }}:"
+        gpg --export {{ pop_key_fpr }} > {{ pop_keyring }}
+        rm -rf $t
+      args:
+        creates: "{{ pop_keyring }}"
+
+    # Named and laid out as on Pop!_OS: pop-default-settings' setup script edits these files by name.
+    - name: Pop's release repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/pop-os-release.sources
+        content: |
+          X-Repolib-Name: Pop_OS Release Sources
+          Enabled: yes
+          Types: deb
+          URIs: http://apt.pop-os.org/release
+          Suites: resolute
+          Components: main
+          Signed-By: {{ pop_keyring }}
+
+    - name: Pop's applications repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/pop-os-apps.sources
+        content: |
+          X-Repolib-Name: Pop_OS Applications
+          Enabled: yes
+          Types: deb
+          URIs: http://apt.pop-os.org/proprietary
+          Suites: resolute
+          Components: main
+          Signed-By: {{ pop_keyring }}
+
+    - name: No leftover from an earlier layout
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/pop-os.sources
+        state: absent
+
+    - name: Finish any half-configured packages (a rerun after a failure)
+      ansible.builtin.command: dpkg --configure -a
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      changed_when: false
+
+    - name: Pop's packages win over Ubuntu's, as on Pop!_OS
+      ansible.builtin.copy:
+        dest: /etc/apt/preferences.d/pop-os
+        content: |
+          Package: *
+          Pin: origin apt.pop-os.org
+          Pin-Priority: 1001
+
+    - name: Up to date with Pop's versions
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        install_recommends: false
+
+    - name: COSMIC and Pop's defaults
+      ansible.builtin.apt:
+        name: [pop-desktop, cosmic-session, cosmic-greeter, pop-default-settings, xdg-desktop-portal-cosmic, cosmic-files, cosmic-term, firefox]
+        install_recommends: false
+
+    - name: Log the test account in to COSMIC at boot
+      ansible.builtin.blockinfile:
+        path: /etc/greetd/cosmic-greeter.toml
+        create: true
+        block: |
+          [initial_session]
+          command = "start-cosmic"
+          user = "tester"
+
+    - name: Boot to the desktop
+      ansible.builtin.command: systemctl set-default graphical.target
+      changed_when: false
+
+    # The desktop suspends an idle machine; a suspended VM drops off the network (no SSH, no incus agent) until it
+    # is restarted. A test VM never sleeps.
+    - name: Never sleep
+      ansible.builtin.command: systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+      changed_when: false
+
+    - name: The test account's services outlive its sessions
+      ansible.builtin.command: loginctl enable-linger tester
+      args:
+        creates: /var/lib/systemd/linger/tester
+
+    - name: Report
+      ansible.builtin.shell: grep -E '^(PRETTY_NAME|VERSION_CODENAME)=' /etc/os-release; dpkg-query -W cosmic-session pop-desktop
+      register: rel
+      changed_when: false
+
+    - ansible.builtin.debug:
+        var: rel.stdout_lines
+
+    - name: Reboot into COSMIC
+      ansible.builtin.reboot:
+        reboot_timeout: 600

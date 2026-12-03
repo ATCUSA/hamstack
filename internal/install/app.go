@@ -151,6 +151,52 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 				fmt.Printf("installed %d files under %s\n", n, app)
 				return finishBuild(e, pkg, latest)
 			}})
+	case "cargo":
+		// A Rust project. Cargo's download cache and build output stay in the work folder (not ~/.cargo), and
+		// --locked builds exactly the dependency versions upstream's Cargo.lock names.
+		target := func() string { return filepath.Join(work, "target") }
+		steps = append(steps,
+			Step{Desc: "Compile " + pkg.Name + ": cargo build --release --locked " + strings.Join(src.Args, " ") + " (downloads its Rust libraries from crates.io; the slow part)", Do: func() error {
+				fmt.Printf("$ CARGO_HOME=%s CARGO_TARGET_DIR=%s\n", filepath.Join(work, "cargo"), target())
+				cmd := newCmd("cargo", append([]string{"build", "--release", "--locked", "-j", fmt.Sprint(e.Jobs)}, src.Args...)...)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "CARGO_HOME="+filepath.Join(work, "cargo"), "CARGO_TARGET_DIR="+target())
+				if err := cmd.Run(); err != nil {
+					return fmt.Errorf("cargo build failed: %w (a distribution's Rust older than the project needs says so above: %s)", err, src.Notes)
+				}
+				return nil
+			}},
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Do: func() error {
+				if err := copyInto(app, filepath.Join(target(), "release"), dir, src.Copy); err != nil {
+					return err
+				}
+				return finishBuild(e, pkg, latest)
+			}})
+	case "go":
+		// A Go module in CMakeDir. Its module and build caches stay in the work folder; GOTOOLCHAIN=auto lets an
+		// older distribution Go fetch the release the module asks for (from Go's own servers, checksum-verified).
+		target := func() string { return filepath.Join(work, "target", "release") }
+		steps = append(steps,
+			Step{Desc: "Compile " + pkg.Name + ": go build -trimpath " + strings.Join(src.Args, " ") + " (downloads its Go libraries, and the Go release it needs if yours is older; the slow part)", Do: func() error {
+				if err := os.MkdirAll(target(), 0o755); err != nil {
+					return err
+				}
+				out := filepath.Join(target(), pkg.Name)
+				fmt.Printf("$ GOPATH=%s GOCACHE=%s GOTOOLCHAIN=auto\n", filepath.Join(work, "go"), filepath.Join(work, "gocache"))
+				cmd := newCmd("go", append(append([]string{"build", "-trimpath", "-modcacherw"}, src.Args...), "-o", out, ".")...)
+				cmd.Dir = filepath.Join(dir, src.CMakeDir)
+				cmd.Env = append(os.Environ(), "GOPATH="+filepath.Join(work, "go"), "GOCACHE="+filepath.Join(work, "gocache"), "GOTOOLCHAIN=auto", "CGO_ENABLED=1", "GOFLAGS=")
+				if err := cmd.Run(); err != nil {
+					return fmt.Errorf("go build failed: %w (%s)", err, src.Notes)
+				}
+				return nil
+			}},
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Do: func() error {
+				if err := copyInto(app, target(), dir, src.Copy); err != nil {
+					return err
+				}
+				return finishBuild(e, pkg, latest)
+			}})
 	default:
 		return nil, "", fmt.Errorf("%s: unknown build kind %q", pkg.Name, src.Build)
 	}

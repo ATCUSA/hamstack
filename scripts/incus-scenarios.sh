@@ -78,7 +78,7 @@ sc_install() {
 
 sc_setup() {
   need_programs; reset
-  hamstack setup winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-setup.log 2>&1
+  hamstack setup --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-setup.log 2>&1
   eq "guided setup exits 0" "$?" 0
   for s in rigctld@dummy mercury@dummy pat; do wait_active "$s" || true; check "$s is running" active "$s"; done
   for p in 4532 8300 8080; do check "port $p is open" port_open "$p"; done
@@ -107,7 +107,17 @@ sc_setup() {
   hamstack config set ui on >/dev/null 2>&1; hamstack network access mercury@dummy/8300 all >/dev/null 2>&1
   expect_out "the full reset lists what it changes and keeps a copy" "config.json.before-reset-" hamstack config reset --yes
   expect_out "after it, every setting is at its default" "Every setting is at its default" hamstack config changed
-  check "and the services still run" active rigctld@dummy
+  check "and the services still run" active rigctld@dummy  # By activity: the radio, then what to do; Winlink's modem is named, none is assumed.
+  reset
+  expect_out "Winlink with a radio needs a modem choice" "choose how it reaches Winlink" hamstack setup --radio dummy --activities winlink --callsign K0TEST --yes --skip-groups --skip-install
+  hamstack setup --radio dummy --activities ft8,winlink --winlink-modem ardopcf --callsign K0TEST --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-acts.log 2>&1
+  eq "setup by activity exits 0" "$?" 0
+  expect_out "the radio gets the chosen modem" "dummy .*ardopcf" hamstack rigs
+  expect_out "and Pat runs" "^pat +active" hamstack status
+  reset
+  hamstack setup --no-radio --activities winlink --callsign K0TEST --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-acts2.log 2>&1
+  eq "no radio: Winlink over the internet" "$?" 0
+  expect_out "no rig is set up" "No rigs|no rigs" hamstack rigs
 }
 
 sc_multirig() {
@@ -354,7 +364,7 @@ sc_tui() {
   snd 4; snd a; snd K 0 T E S T; snd Enter; snd Enter; sleep 2
   expect_out "a station was added from inside the interface" "K0TEST" hamstack stations
   snd 1; snd U; sleep 3; snd S; sleep 6
-  for s in rigctld@dummy mercury@dummy pat; do check "$s was started from inside the interface" active "$s"; done
+  for s in rigctld@dummy mercury@dummy pat; do wait_active "$s" 20 || true; check "$s was started from inside the interface" active "$s"; done
   snd 3; snd a; snd h o m e; snd Enter; sleep 2          # typing a word that is also a key name must still be text
   expect_out "a site named like a key (home) was saved" '"id": "home"' cat ~/.config/hamstack/config.json
   snd 6; sleep 5
@@ -568,14 +578,19 @@ sc_modemswitch() {
   hamstack stop mercury@dummy >/dev/null 2>&1
   eq "stopping a modem leaves it stopped, not failed" "$(systemctl --user is-active hamstack-mercury@dummy.service 2>/dev/null)" inactive
   hamstack start mercury@dummy >/dev/null 2>&1; wait_active mercury@dummy 20 || true
-  # xara: hamstack runs one the person installed and never downloads it. A stand-in on PATH answers --version; the
-  # dummy radio has no sound card, so the service stops at that check, which still shows the unit runs it.
-  expect_out "install xara explains instead of installing" "does not download xara.*github.com/NR5P/xara" hamstack install xara --yes
-  expect_out "install --list says you install xara" "xara .*you install it" hamstack install --list
+  # xara: hamstack builds it from source with cargo (the real build is slow and is run by hand, see
+  # docs/radios-and-sites.md); here, its plan. Then a stand-in on PATH answers --version; the dummy radio has no sound
+  # card, so the service stops at that check, which still shows the unit runs it.
+  rm -rf "$HOME/.local/share/hamstack/apps/xara" "$HOME/.local/bin/xara" "$HOME/.local/bin/xara-monitor" # a real build left by hand
+  expect_out "install xara plans a cargo build" "cargo build --release --locked -p xara \(" hamstack install xara --dry-run
+  expect_out "with --registered, the registered feature" "cargo build --release --locked -p xara --features registered" hamstack install xara --registered --dry-run
+  expect_out "install mercury-ui plans a Go build of Mercury's own program" "Compile mercury-ui: go build -trimpath" hamstack install mercury-ui --dry-run --force
+  fails "a dry run does not save the registered choice" grep -q xara_registered_build "$HOME/.config/hamstack/config.json"
+  expect_out "install --list says xara is built from source" "xara .*built from source" hamstack install --list
   check "xara can be added before it is installed" hamstack rig set dummy alt xara
-  expect_out "switching to xara before it is installed is refused, saying where to get it" "keeps mercury: xara is not installed.*NR5P/xara" hamstack rig switch dummy xara
+  expect_out "switching to xara before it is installed is refused, saying how to get it" "keeps mercury: xara is not installed.*hamstack install xara" hamstack rig switch dummy xara
   check "and mercury keeps running" active mercury@dummy
-  expect_out "run says where to get it too" "hamstack does not download it.*NR5P/xara" hamstack run xara dummy
+  expect_out "run says how to get it too" "xara is not installed: run hamstack install xara" hamstack run xara dummy
   mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\n[ "$1" = --version ] && echo "xara 0.0.0" && exit 0\necho "$*" > "$HOME/xara-args"\nsleep 600\n' > "$HOME/.local/bin/xara"; chmod 755 "$HOME/.local/bin/xara"
   expect_out "an installed xara is found with its version" "xara +0\.0\.0" hamstack versions --offline
   hamstack rig switch dummy xara >/tmp/hamstack-switch.log 2>&1
@@ -583,7 +598,7 @@ sc_modemswitch() {
   fails "mercury stopped for xara" active mercury@dummy
   eq "xara is the one enabled" "$(systemctl --user is-enabled hamstack-xara@dummy.service 2>/dev/null)" enabled
   expect_out "its unit runs hamstack run xara" "run xara dummy" systemctl --user show -p ExecStart hamstack-xara@dummy.service
-  expect_out "with xara there, it gets as far as the sound card (the dummy radio has none)" "no sound card for xara" hamstack run xara dummy
+  expect_out "with xara there, it gets as far as the sound card (the dummy radio has none)" "no sound card, and xara needs one" hamstack run xara dummy
   expect_out "units show gives xara's command line" "xara --call K0TEST --hf 2300 --audio alsa .*--ptt rigctld:127.0.0.1:[0-9]+ --addr 127.0.0.1 --port 8300 --kiss-port off" hamstack units show
   hamstack pat sync >/dev/null 2>&1
   check "Pat's VARA points at xara's port (the one Mercury had)" grep -q '"localhost:8300"' "$HOME/.config/hamstack/pat/k0test.json"
@@ -679,9 +694,9 @@ sc_apps() {
     expect_out "a source build is planned for the newest release" "Download flamp .* source" hamstack install flamp --from-source --dry-run
     expect_out "with the disclaimer" "installs compilers and development libraries" hamstack install flamp --from-source --dry-run
   fi
-  # The guided setup's last choice installs programs and sets nothing up.
+  # The guided setup with no radio and none of the activities installs programs and sets nothing up.
   if ! command -v pacman >/dev/null; then
-    printf '8\nflmsg\n\ny\n' | hamstack setup winlink >/tmp/hamstack-pick.log 2>&1
+    printf '0\n0\nflmsg\n\ny\n' | hamstack setup >/tmp/hamstack-pick.log 2>&1
     expect_out "setup can just install chosen programs" "(already installed|Install flmsg)" cat /tmp/hamstack-pick.log
     check "and sets nothing up" test ! -e "$HOME/.config/hamstack/config.json"
   fi
@@ -778,6 +793,11 @@ sc_relay() {
   eq "a removed account's login ends" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/state)" 401
   eq "the owner's login is untouched" "$(curl -sk -b "$jar" -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/state)" 200
   rm -f "$jar" "$mjar"
+  # On 443 the kernel's limit goes down to 80, and plain http://HOST/ is sent on to https://.
+  hamstack web on --yes --port 443 </dev/null >/tmp/hamstack-web-443.log 2>&1
+  eq "on 443 user services may listen from port 80" "$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start)" 80
+  local j; for j in $(seq 1 20); do port_open 80 1 && break; sleep 1; done
+  eq "plain http://HOST/ is redirected to https://" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1/)" "308 https://127.0.0.1/"
 }
 
 # The system install (docs/multi-user.md): the station run by a "hamstack" service account, with nobody logged in.
@@ -828,10 +848,22 @@ sc_nopat() {
   hamstack install fldigi --yes </dev/null >/tmp/hamstack-nopat-install.log 2>&1
   eq "fldigi installs with no station" "$?" 0
   expect_out "start with nothing set up says so, and succeeds" "Nothing to start" hamstack start
-  hamstack web on --yes --port 8443 </dev/null >/tmp/hamstack-nopat-web.log 2>&1
+  hamstack web on --yes --port 8443 --access network </dev/null >/tmp/hamstack-nopat-web.log 2>&1
   eq "the dashboard turns on with no station and no Pat" "$?" 0
   local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-web.service && break; sleep 1; done
   eq "and runs" "$(systemctl --user is-active hamstack-web.service)" active
+  local lan; lan=$(ip -4 -o addr show scope global | awk '{sub(/\/.*/, "", $4); print $4; exit}')
+  for i in $(seq 1 10); do curl -sk -o /dev/null "https://127.0.0.1:8443/" && break; sleep 1; done
+  check "on the network, it answers on its LAN address" curl -sk -o /dev/null "https://$lan:8443/"
+  check "and on localhost too" curl -sk -o /dev/null "https://127.0.0.1:8443/"
+  # The support report: the dashboard's log in it (read from this user's journal), the computer's name hidden.
+  rm -rf /tmp/hamstack-report && mkdir -p /tmp/hamstack-report
+  hamstack report --since -10min /tmp/hamstack-report/r.zip >/dev/null 2>&1
+  eq "a support report is written" "$?" 0
+  (cd /tmp/hamstack-report && python3 -c 'import zipfile; zipfile.ZipFile("r.zip").extractall()')
+  check "with the dashboard's log lines in it" grep -q "hamstack-web" /tmp/hamstack-report/logs/hamstack-web.service.log
+  check "and the computer's name hidden" bash -c 'f=(/tmp/hamstack-report/summary.txt /tmp/hamstack-report/logs/hamstack-web.service.log); test -r "${f[0]}" && test -r "${f[1]}" && ! grep -qF -- "$(hostname)" "${f[@]}"'
+  expect_out "a time the journal cannot take is refused" "not a time the journal understands" hamstack report --since '1h; id' /tmp/hamstack-report/x.zip
   fails "no Pat service without a station" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
   command -v pat >/dev/null || hamstack install pat --yes </dev/null >/tmp/hamstack-nopat-pat.log 2>&1 # not left by an earlier scenario
   expect_out "a station (its id lowercased) brings Pat in" "Start Pat with" hamstack station add Home --callsign K0TEST
@@ -845,6 +877,184 @@ sc_nopat() {
   eq "and the dashboard still runs" "$(systemctl --user is-active hamstack-web.service)" active
   sudo mv "$pb.away" "$pb"
   reset
+  # A setup without Winlink: a callsign for the packet modem, and no Pat in what it says or runs.
+  hamstack setup --components rigctld,direwolf --radio dummy --callsign K0TEST --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-nowl.log 2>&1
+  eq "a setup without Winlink succeeds" "$?" 0
+  expect_no "and says nothing of Pat or Winlink" "Pat|Winlink" cat /tmp/hamstack-nowl.log
+  expect_no "the network list leaves Pat out" "Pat and" hamstack network
+  expect_no "doctor has no Pat checks" "Pat " hamstack doctor
+  reset
+}
+
+# A simulated radio link: two rigs on hamlib's dummy radio, wired to each other through the kernel's ALSA loopback
+# card (what one plays, the other hears), so a modem pair is tested with nothing transmitted. Needs its own kernel:
+# runs in the Pop!_OS VM; a container shares the host's kernel and cannot load the module, so it is skipped there.
+sc_simradio() {
+  reset
+  if systemd-detect-virt -q -c; then
+    echo "SKIP: simulated radio (a container cannot load snd-aloop; run it in the VM)"
+    return
+  fi
+  sudo modprobe snd-aloop pcm_substreams=1
+  check "the loopback card is there" grep -q Loopback /proc/asound/cards
+  hamstack install direwolf hamlib --yes </dev/null >/tmp/hamstack-sim-install.log 2>&1
+  eq "Direwolf and hamlib install" "$?" 0
+  mkdir -p ~/.config/hamstack/profiles
+  echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}, "notes": "For tests: nothing is transmitted."}' >~/.config/hamstack/profiles/simradio.json
+  hamstack station add home --callsign K0TEST >/dev/null 2>&1
+  hamstack pat off >/dev/null 2>&1
+  hamstack rig add a --profile simradio --modem direwolf --bands vhf >/dev/null 2>&1
+  hamstack rig add b --profile simradio --modem direwolf --bands vhf >/dev/null 2>&1
+  check "a rig takes an ALSA device by name" hamstack rig set a audio plughw:CARD=Loopback,DEV=0
+  check "and the other rig the loopback's other end" hamstack rig set b audio plughw:CARD=Loopback,DEV=1
+  expect_out "a device name with anything else in it is refused" "is not a sound card" hamstack rig set a audio $'plughw:0\nPTT RIG'
+  hamstack start >/tmp/hamstack-sim-start.log 2>&1
+  local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-direwolf@a && systemctl --user is-active -q hamstack-direwolf@b && break; sleep 1; done
+  eq "both Direwolfs run, each listening through its rig's shared device" "$(systemctl --user is-active hamstack-direwolf@a hamstack-direwolf@b | sort -u)" active
+  sleep 3
+  (timeout 20 hamstack packet listen --rig b >/tmp/hamstack-sim-b.txt 2>&1 &)
+  sleep 3
+  timeout 8 hamstack packet call K0EOC --rig a </dev/null >/dev/null 2>&1
+  sleep 3
+  check "rig b hears rig a's call over the simulated link" grep -q "Fm K0TEST To K0EOC <SABM" /tmp/hamstack-sim-b.txt
+  (timeout 20 hamstack packet listen --rig a >/tmp/hamstack-sim-a.txt 2>&1 &)
+  sleep 3
+  timeout 8 hamstack packet call N0CALL --rig b </dev/null >/dev/null 2>&1
+  sleep 3
+  check "and rig a hears rig b" grep -q "Fm K0TEST To N0CALL <SABM" /tmp/hamstack-sim-a.txt
+  hamstack stop >/dev/null 2>&1
+}
+
+# Demo mode and HF modem pairs over it (hamstack demo on: two rigs on the simulated radio, wired together through the
+# kernel's loopback card): for xara, Mercury and ardopcf in turn, sim-b listens, sim-a connects and sends a line, sim-b
+# must receive it. xara and Mercury take VARA-style commands; ardopcf takes ARDOP's (its data frames carry a 2-byte
+# length). The pairs need the VM; in a container only the refusal is checked.
+sc_hfpair() {
+  reset
+  hamstack station add home --callsign K0TEST >/dev/null 2>&1
+  hamstack pat off >/dev/null 2>&1
+  if systemd-detect-virt -q -c; then
+    expect_out "demo mode is refused in a container, and says why" "container cannot load kernel modules" hamstack demo on --modem xara --yes
+    expect_out "and nothing was added" "Demo mode is off" hamstack demo
+    return
+  fi
+  hamstack install hamlib mercury ardopcf xara --yes </dev/null >/tmp/hamstack-hfpair-install.log 2>&1
+  eq "hamlib, Mercury, ardopcf and xara install" "$?" 0
+  expect_out "demo mode wants a modem chosen, none assumed" "choose the modem" hamstack demo on --yes
+  hamstack demo on --modem xara --yes </dev/null >/tmp/hamstack-demo-on.log 2>&1
+  eq "demo mode turns on" "$?" 0
+  expect_out "with two rigs on the loopback card's two ends" "sim-b +Simulated radio.*Loopback" hamstack rigs
+  expect_out "and says it is on" "Demo mode is on: rigs sim-a \(xara\), sim-b \(xara\)" hamstack demo
+  local py; py=$(mktemp -d)
+  cat >"$py/hf-link.py" <<'PY'
+# B listens, A connects, A sends a line on its data port, B must receive it. argv: vara|ardop A_CMD B_CMD SECONDS
+import socket, sys, time, select
+proto, a_cmd, b_cmd = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+def conn(p):
+    s = socket.create_connection(("127.0.0.1", p), timeout=5); s.setblocking(False); return s
+def send(s, line): s.sendall((line + "\r").encode())
+A, B = conn(a_cmd), conn(b_cmd)
+ad = bd = None
+if proto == "ardop":
+    ad, bd = conn(a_cmd + 1), conn(b_cmd + 1)
+    for s in (A, B): send(s, "INITIALIZE")
+    send(B, "MYCALL K0EOC"); send(B, "LISTEN TRUE"); send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "ARQCALL K0EOC 5")
+else:
+    send(B, "MYCALL K0EOC"); send(B, "LISTEN ON"); send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "CONNECT K0TEST K0EOC")
+msg = b"hello over the simulated link"; log = {A: [], B: []}; pend = {A: "", B: ""}; got = b""; sent = False
+deadline = time.time() + float(sys.argv[4])
+while time.time() < deadline:
+    r, _, _ = select.select([x for x in (A, B, ad, bd) if x], [], [], 1)
+    for s in r:
+        data = s.recv(4096)
+        if s is bd: got += data; continue
+        if s is ad: continue
+        pend[s] += data.decode(errors="replace").replace("\n", "\r")
+        *lines, pend[s] = pend[s].split("\r")  # a record cut across two reads waits for its end
+        for line in lines:
+            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {'A' if s is A else 'B'}: {line.strip()}", flush=True); log[s].append(line.strip())
+    up = lambda x: any(l.startswith("CONNECTED") for l in log[x])
+    if not sent and up(A) and (proto == "ardop" or up(B)):
+        if proto == "ardop": ad.sendall(len(msg).to_bytes(2, "big") + msg)
+        else: ad, bd = conn(a_cmd + 1), conn(b_cmd + 1); ad.sendall(msg + b"\r\n")
+        sent = True
+    if msg in got:
+        print("B RECEIVED:", msg.decode()); send(A, "DISCONNECT"); time.sleep(3); sys.exit(0)
+print("NOT RECEIVED; B data so far:", got[:200]); sys.exit(1)
+PY
+  local m proto i
+  for m in xara mercury ardopcf; do
+    proto=vara; [ "$m" = ardopcf ] && proto=ardop
+    hamstack stop >/dev/null 2>&1
+    hamstack rig set sim-a modem $m >/dev/null 2>&1; hamstack rig set sim-b modem $m >/dev/null 2>&1
+    hamstack start >/tmp/hamstack-hfpair-start.log 2>&1
+    for i in $(seq 1 30); do ss -ltn | grep -q ':8300 ' && ss -ltn | grep -q ':8310 ' && break; sleep 1; done
+    eq "both rigs run $m on the loopback card" "$(systemctl --user is-active hamstack-$m@sim-a hamstack-$m@sim-b | sort -u)" active
+    expect_out "b receives what a sends, over a $m connection" "B RECEIVED: hello over the simulated link" timeout 280 python3 -I "$py/hf-link.py" $proto 8300 8310 240
+  done
+  rm -rf "$py"
+  hamstack demo off --yes </dev/null >/tmp/hamstack-demo-off.log 2>&1
+  eq "demo mode turns off" "$?" 0
+  expect_no "and its rigs are gone" "sim-a|sim-b" hamstack rigs
+  check "and its boot file too" test ! -e /etc/modules-load.d/hamstack-demo.conf
+  hamstack stop >/dev/null 2>&1
+}
+
+# A Data2G pair with no sound card: each rig's Data2G reads the other's transmit audio through two named pipes
+# (Data2G's own --audio-io), on hamlib's dummy radio. B listens, A connects and sends a line, B must receive it: the
+# whole link (call, mode negotiation, data, acknowledgements) with nothing transmitted. No kernel module: it runs in
+# the containers too.
+sc_data2gpair() {
+  reset
+  hamstack install data2g hamlib --yes </dev/null >/tmp/hamstack-d2gpair-install.log 2>&1
+  eq "Data2G and hamlib install" "$?" 0
+  mkdir -p ~/.config/hamstack/profiles ~/sim && rm -f ~/sim/ab ~/sim/ba && mkfifo ~/sim/ab ~/sim/ba
+  echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}, "notes": "For tests: nothing is transmitted."}' >~/.config/hamstack/profiles/simradio.json
+  hamstack station add home --callsign K0TEST >/dev/null 2>&1
+  hamstack pat off >/dev/null 2>&1
+  hamstack rig add a --profile simradio --modem data2g >/dev/null 2>&1
+  hamstack rig add b --profile simradio --modem data2g >/dev/null 2>&1
+  check "a Data2G rig takes two named pipes for its sound" hamstack rig set a audio "pipe:$HOME/sim/ba,$HOME/sim/ab"
+  check "and the other rig their other ends" hamstack rig set b audio "pipe:$HOME/sim/ab,$HOME/sim/ba"
+  expect_out "a rig on pipes cannot switch to a modem that would take them for a sound card" "only Data2G can use" hamstack rig set a modem direwolf
+  local since; since=$(date '+%Y-%m-%d %H:%M:%S')
+  hamstack start >/tmp/hamstack-d2gpair-start.log 2>&1
+  local i; for i in $(seq 1 30); do ss -ltn | grep -q ':8310 ' && ss -ltn | grep -q ':8300 ' && break; sleep 1; done
+  eq "both Data2Gs run, on the pipes" "$(systemctl --user is-active hamstack-data2g@a hamstack-data2g@b | sort -u)" active
+  expect_out "Data2G is given the pipes" "audio: in $HOME/sim/ba, out $HOME/sim/ab" journalctl --user -u hamstack-data2g@a -q --no-pager --since "$since"
+  local py; py=$(mktemp -d)
+  cat >"$py/d2g-link.py" <<'PY'
+# Two Data2G modems on one machine: B listens, A connects, A sends a line, B must receive it.
+import socket, sys, time, select
+a_cmd, b_cmd = int(sys.argv[1]), int(sys.argv[2])
+def conn(p):
+    s = socket.create_connection(("127.0.0.1", p), timeout=5); s.setblocking(False); return s
+def send(s, line): s.sendall((line + "\r").encode())
+A, B = conn(a_cmd), conn(b_cmd)
+send(B, "MYCALL K0EOC"); send(B, "LISTEN ON")
+send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "CONNECT K0TEST K0EOC")
+log = {A: [], B: []}; pend = {A: "", B: ""}; names = {A: "A", B: "B"}
+deadline = time.time() + float(sys.argv[3]); ad = bd = None; got = b""
+while time.time() < deadline:
+    socks = [A, B] + [x for x in (ad, bd) if x]
+    r, _, _ = select.select(socks, [], [], 1)
+    for s in r:
+        data = s.recv(4096)
+        if s is bd: got += data; continue
+        if s is ad: continue
+        pend[s] += data.decode(errors="replace").replace("\n", "\r")
+        *lines, pend[s] = pend[s].split("\r")  # a record cut across two reads waits for its end
+        for line in lines:
+            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {names[s]}: {line.strip()}", flush=True); log[s].append(line.strip())
+    up = lambda x: any(l.startswith("CONNECTED") for l in log[x])
+    if up(A) and up(B) and ad is None:
+        ad, bd = conn(a_cmd + 1), conn(b_cmd + 1); ad.sendall(b"hello over the simulated link\r\n")
+    if b"hello over the simulated link" in got:
+        print("B RECEIVED:", got.decode(errors="replace").strip()); send(A, "DISCONNECT"); time.sleep(3); sys.exit(0)
+print("NOT RECEIVED; B data so far:", got[:200]); sys.exit(1)
+PY
+  expect_out "b receives what a sends, over a Data2G connection" "B RECEIVED: hello over the simulated link" timeout 150 python3 -I "$py/d2g-link.py" 8300 8310 120; rm -rf "$py"
+  hamstack stop >/dev/null 2>&1
 }
 
 # Moving an account's station into a system install (setup --system --move).

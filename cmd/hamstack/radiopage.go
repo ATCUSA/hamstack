@@ -10,9 +10,11 @@ import (
 	"github.com/ATCUSA/hamstack/internal/config"
 	"github.com/ATCUSA/hamstack/internal/netinfo"
 	"github.com/ATCUSA/hamstack/internal/patcfg"
+	"github.com/ATCUSA/hamstack/internal/safetext"
 	"github.com/ATCUSA/hamstack/internal/svc"
 	"github.com/ATCUSA/hamstack/internal/tui"
 	"github.com/ATCUSA/hamstack/internal/units"
+	"github.com/ATCUSA/hamstack/internal/usbdev"
 	"github.com/ATCUSA/hamstack/internal/versions"
 	"github.com/ATCUSA/hamstack/internal/web"
 )
@@ -51,10 +53,13 @@ func (webBackend) RadioPage(id string) (web.RadioPage, error) {
 	}
 	snap, _ := scanDevices()
 	dev := resolveAudio(rig, prof, snap)
-	p.Sound = web.RadioSound{Card: cardOf(dev), Device: dev, Shared: rig.SharedAudio}
+	p.Sound = web.RadioSound{Card: cardOf(dev), Device: dev, Shared: rig.SharedAudio, Choices: soundChoices(snap)}
 	switch {
+	case prof.Audio.Null: // the "No radio" profile: nothing to choose, its modems use no sound card
+		p.Sound.Choices = nil
+		p.Sound.Note = "this radio model (" + prof.Name + ") uses no sound card: choose the real radio model in Settings, Rigs to use one"
 	case dev == "":
-		p.Sound.Note = "no sound card found for this radio: set it in Settings, Rigs (or: hamstack rig set " + rig.ID + " audio CARD)"
+		p.Sound.Note = "no sound card found for this radio: choose the radio's sound card below (a radio interface is usually the USB one)"
 	case rig.SharedAudio:
 		p.Sound.Device = audio.SharedDevice(rig.ID) + " (listening, shared) and " + dev + " (transmitting)"
 	}
@@ -83,9 +88,10 @@ func radioModems(cfg config.Config, rig config.Rig) []web.RadioModem {
 		}
 		switch k {
 		case config.Mercury:
-			if cfg.UI {
-				_, _, _, ui := config.MercuryPorts(rig)
-				m.Link, m.LinkLabel = ":"+strconv.Itoa(ui), "Open web UI"
+			if mercuryUIInstalled() { // Mercury's UI port is not a web page: its own program, in the browser
+				m.Link, m.LinkLabel = "/apps/mercury-ui", "Open Mercury UI"
+			} else { // recommended with Mercury: its waterfall and link state
+				m.Link, m.LinkLabel = "/updates#Programs", "Install Mercury UI (its screen)"
 			}
 		case config.Data2G:
 			if cfg.Data2GPageOn() {
@@ -129,7 +135,7 @@ func radioModems(cfg config.Config, rig config.Rig) []web.RadioModem {
 func radioPat(cfg config.Config) web.RadioPat {
 	st, ok := cfg.ActiveStation()
 	if !ok || !cfg.PatEnabled() {
-		return web.RadioPat{Note: "Pat is not set up"}
+		return web.RadioPat{Off: true}
 	}
 	p := web.RadioPat{Station: st.Callsign}
 	changes, err := patcfg.Plan(st.PatConfig, patWiring(cfg))
@@ -203,6 +209,25 @@ func radioSettings(cfg config.Config, rig config.Rig) []web.RadioSetting {
 			tune.Default, tune.Changed = d.Default, !d.IsDefault(cfg)
 		}
 		out = append(out, tune)
+	}
+	return out
+}
+
+// soundChoices are this computer's sound cards, named as people know them: the USB product name when there is one
+// ("USB Audio CODEC"), else the card's own description.
+func soundChoices(snap usbdev.Snapshot) []web.SoundChoice {
+	var out []web.SoundChoice
+	for _, id := range audio.Cards() {
+		label := audio.CardName(id)
+		for _, s := range snap.Sounds {
+			if s.ID == id && s.Product != "" {
+				label = s.Product + " (USB)"
+			}
+		}
+		if label == "" {
+			label = id
+		}
+		out = append(out, web.SoundChoice{ID: id, Label: safetext.Line(label)})
 	}
 	return out
 }

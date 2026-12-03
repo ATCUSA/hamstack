@@ -44,22 +44,22 @@ func TestRadioMenuShowsTheShortList(t *testing.T) {
 func TestChooseRadioByNumberIDAndFlag(t *testing.T) {
 	profs := testProfiles()
 	a, out := scripted("3")
-	if id, err := chooseRadio(a, profs, "", "", nil); err != nil || id != "ic7300" {
+	if id, err := chooseRadio(a, profs, "", "", nil, false); err != nil || id != "ic7300" {
 		t.Errorf("number 3 = %q, %v", id, err)
 	}
 	if !strings.Contains(out.String(), "s) Search every radio hamlib supports") {
 		t.Errorf("the menu offers the search:\n%s", out.String())
 	}
 	a, _ = scripted("ft710")
-	if id, _ := chooseRadio(a, profs, "", "", nil); id != "ft710" {
+	if id, _ := chooseRadio(a, profs, "", "", nil, false); id != "ft710" {
 		t.Errorf("by id = %q", id)
 	}
 	a, _ = scripted("")
-	if id, _ := chooseRadio(a, profs, "", "", []profile.Profile{{ID: "ic7300mk2"}}); id != "ic7300mk2" {
+	if id, _ := chooseRadio(a, profs, "", "", []profile.Profile{{ID: "ic7300mk2"}}, false); id != "ic7300mk2" {
 		t.Errorf("the one detected radio is the default, got %q", id)
 	}
 	a, _ = scripted("")
-	if _, err := chooseRadio(a, profs, "nosuch", "", nil); err == nil {
+	if _, err := chooseRadio(a, profs, "nosuch", "", nil, false); err == nil {
 		t.Error("an unknown --radio must fail")
 	}
 }

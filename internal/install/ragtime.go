@@ -104,7 +104,7 @@ func RagtimePlan(ctx context.Context, e Env) ([]Step, error) {
 				return err
 			}
 			_ = os.RemoveAll(old)
-			if err := linkBin(filepath.Join(dest, "AppRun"), link); err != nil {
+			if err := writeLauncher(filepath.Join(dest, "AppRun"), link); err != nil {
 				return err
 			}
 			if _, err := os.Stat(filepath.Join(dest, "ragtime.png")); err == nil {

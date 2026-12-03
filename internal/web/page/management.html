@@ -59,7 +59,20 @@ document.addEventListener("DOMContentLoaded", () => {
  function form(label,fields,fn){const f=el("form",{className:"inline-form"});for(const [name,control] of fields)f.append(el("label",{},el("span",{textContent:name}),control));f.append(el("button",{type:"submit",textContent:label}));f.onsubmit=e=>{e.preventDefault();fn()};return f}
  // A job runs in the background: say it started, and open the Activity section where its progress and output are.
  const startedJob=(r)=>{if(r&&r.job){toast("Started. Progress and output are under Activity.");if(window.hamstackActivity)window.hamstackActivity.refresh();const a=document.getElementById("activity");if(a){a.open=true;a.scrollIntoView({behavior:"smooth",block:"start"})}}};
- const installProgram=async (name,isInstalled,source=false)=>{try{const plan=await api("program.plan",isInstalled?"update":"",name,source?"source":"");const head=String(plan||"").split("\n").slice(0,14).join("\n");if(await askConfirm((isInstalled?"Update ":"Install ")+name+(source?", built from source":"")+"?\n\n"+head+"\n\nIt runs in the background; progress and output show under Activity."))startedJob(await api("program.install",isInstalled?"update":"",name,source?"source":"",true))}catch(e){}};
+ // xara's build: plain, or with the registered speeds a VARA licence holder may use (an Expert setting, as the
+ // rig's own switch is). Saved, so updates build the same kind. Resolves true to go on, false to cancel.
+ const askXaraBuild=()=>new Promise(resolve=>{
+  const row=(data.Settings||[]).find(s=>s.Key==="xara-registered-build"),expert=!!data.Dashboard?.expert,was=row?.Value==="on";
+  const cb=el("input",{type:"checkbox",checked:was,disabled:!expert&&!was});
+  const done=async go=>{dlg.close();dlg.remove();if(go&&cb.checked!==was){try{await api("setting.set","xara-registered-build",cb.checked?"on":"off")}catch(e){resolve(false);return}}resolve(go)};
+  const dlg=el("dialog",{style:"background:var(--card);color:var(--fg);border:1px solid var(--line,#888);border-radius:12px;padding:18px;max-width:34em"},
+   el("div",{style:"display:grid;gap:12px"},el("b",{textContent:"Build xara"}),
+    el("label",{style:"display:flex;gap:8px;align-items:flex-start"},cb,el("span",{textContent:"With registered speeds, for a VARA licence holder (xara's registered feature). Each radio still turns them on in its own settings."})),
+    expert?null:el("p",{className:"muted",textContent:"Registered speeds are an Expert setting: turn on Expert mode in Settings to choose them."}),
+    el("div",{style:"display:flex;gap:8px;justify-content:flex-end"},el("button",{type:"button",textContent:"Cancel",onclick:()=>done(false)}),el("button",{type:"button",className:"primary",textContent:"Next",onclick:()=>done(true)}))));
+  dlg.addEventListener("cancel",e=>{e.preventDefault();done(false)});document.body.append(dlg);dlg.showModal();
+ });
+ const installProgram=async (name,isInstalled,source=false)=>{if(name==="xara"&&!await askXaraBuild())return;try{const plan=await api("program.plan",isInstalled?"update":"",name,source?"source":"");const head=String(plan||"").split("\n").slice(0,14).join("\n");if(await askConfirm((isInstalled?"Update ":"Install ")+name+(source?", built from source":"")+"?\n\n"+head+"\n\nIt runs in the background; progress and output show under Activity."))startedJob(await api("program.install",isInstalled?"update":"",name,source?"source":"",true))}catch(e){}};
  const updateSelfFlow=async ()=>{if(await askConfirm("Install the latest checksummed hamstack release? The current program is kept so you can roll back to it. It runs in the background; you are asked about restarting when it is done.")){try{startedJob(await api("updates.self","","","",true))}catch(e){}}};
  const picked=new Map(); // programs ticked for a bulk update: name -> "update" or "source"
  // When a job finishes: offer the restart after a hamstack update, and refresh what the page knows.
@@ -73,12 +86,79 @@ document.addEventListener("DOMContentLoaded", () => {
   if(current&&!opts.some(([v])=>v===current))opts.push([current,current]);
   return opts;
  }
+ // A report for a bug: the person's own account in the issue form's layout, the logs' time range, and a zip of logs,
+ // configs and checks with callsigns, names and secrets hidden (the same as "hamstack report").
+ function renderSupport(){
+  const area=(ph)=>el("textarea",{placeholder:ph,rows:3,style:"width:100%"});
+  const when=()=>el("input",{type:"datetime-local"});
+  const what=area("What went wrong, and any message you saw"),expected=area("What should have happened"),steps=area("1. ...\n2. ..."),comments=area("Anything else: what you already tried, the radio and interface, when it started");
+  const since=when(),until=when();
+  // The browser's local time, sent as UTC: the radio computer may be in another time zone.
+  const utc=v=>v?new Date(v).toISOString().slice(0,19).replace("T"," ")+" UTC":"";
+  const download=button("Download the report (.zip)",async()=>{
+   download.disabled=true;const was=download.textContent;download.textContent="Making the report…";
+   try{
+    const r=await fetch("/api/report",{method:"POST",headers:{"X-Hamstack":"1","Content-Type":"application/json"},body:JSON.stringify({since:utc(since.value),until:utc(until.value),what:what.value,expected:expected.value,steps:steps.value,comments:comments.value})});
+    if(!r.ok){let m=r.statusText;try{m=(await r.json()).error||m}catch(e){}throw Error(m)}
+    const name=(r.headers.get("Content-Disposition")||"").match(/filename="([^"]+)"/)?.[1]||"hamstack-report.zip";
+    const a=el("a",{href:URL.createObjectURL(await r.blob()),download:name});document.body.append(a);a.click();a.remove();
+    show("Saved "+name+". Attach it to the issue; issue.md inside it is this form, ready to paste (with callsigns and names hidden). Look it over first: a program's own log can still mention something personal.");
+   }catch(e){show("The report could not be made: "+e.message)}
+   download.disabled=false;download.textContent=was;
+  });
+  panel.append(card("Report a problem","Describe what happened, choose when, and download one file to attach to an issue (or to send to whoever is helping you). It holds the checks, the devices, each service's log and the configs hamstack writes. Callsigns, grid squares, your account and computer names are replaced, passwords, keys and tokens are removed, and Pat's Winlink password is never read.",
+   el("label",{},el("span",{textContent:"What happened"}),what),el("label",{},el("span",{textContent:"What you expected"}),expected),
+   el("label",{},el("span",{textContent:"Steps to reproduce"}),steps),el("label",{},el("span",{textContent:"Comments"}),comments),
+   el("div",{className:"toolbar"},el("label",{},el("span",{textContent:"Logs from (empty: the last 200 lines) "}),since),el("label",{},el("span",{textContent:" to (empty: now) "}),until)),
+   toolbar(download)));
+ }
+ // The guided setup, as in the terminal: the radio (or none), what to do with it, Winlink's modem when it is one of
+ // them (alphabetical, none preselected), the programs, then hamstack setup runs as a job after its plan is shown.
+ const openSetup=()=>{
+  const radio=select([["","No radio: Winlink over the internet, or programs only"],...(data.Profiles||[]).map(x=>[x.ID,x.Name])],"");
+  const acts=(data.Activities||[]).map(a=>({a,cb:el("input",{type:"checkbox"})}));
+  const modemBox=el("fieldset",{style:"display:grid;gap:4px;border:1px solid var(--line,#888);border-radius:8px"},
+   el("legend",{textContent:"How should Pat reach Winlink? It depends on the gateways near you and the station at the other end."}));
+  const modems=(data.Winlink||[]).map(m=>{const r=el("input",{type:"radio",name:"setup-wl",value:m.ID});modemBox.append(el("label",{style:"display:flex;gap:8px"},r,el("span",{textContent:m.Label})));return r});
+  const progBox=el("div",{style:"display:grid;gap:2px"});let progs=new Map();
+  const desc=n=>((data.Programs||[]).find(p=>p.Name===n)||{}).Desc||"";
+  const call=el("input",{placeholder:"Callsign (for Winlink and the modems)",autocomplete:"off"}),grid=el("input",{placeholder:"Grid square, like FN31pr (optional)",autocomplete:"off"});
+  const refresh=()=>{
+   const chosen=acts.filter(x=>x.cb.checked).map(x=>x.a);
+   modemBox.hidden=!(radio.value&&chosen.some(a=>a.ID==="winlink"));
+   const next=new Map();
+   for(const p of new Set(chosen.flatMap(a=>a.Programs||[])))next.set(p,progs.get(p)||el("input",{type:"checkbox",checked:true}));
+   progs=next;
+   progBox.replaceChildren(...[...progs].map(([p,cb])=>el("label",{style:"display:flex;gap:8px"},cb,el("span",{textContent:p+(desc(p)?": "+desc(p):"")}))));
+   if(!progs.size)progBox.append(el("span",{className:"muted",textContent:"Only what the radio and Winlink need."}));
+  };
+  radio.onchange=refresh;for(const x of acts)x.cb.onchange=refresh;refresh();
+  const sec=(title,...kids)=>el("div",{style:"display:grid;gap:6px"},el("b",{textContent:title}),...kids);
+  const done=()=>{dlg.close();dlg.remove()};
+  const review=async()=>{
+   const q=new URLSearchParams({radio:radio.value,activities:acts.filter(x=>x.cb.checked).map(x=>x.a.ID).join(","),modem:modemBox.hidden?"":((modems.find(r=>r.checked)||{}).value||""),
+    programs:[...progs].filter(([,cb])=>cb.checked).map(([p])=>p).join(","),call:call.value.trim(),grid:grid.value.trim()}).toString();
+   let plan;try{plan=await api("setup.plan","",q)}catch(e){return}
+   done();
+   if(await askConfirm("Set up this station?\n\n"+String(plan||"")+"\n\nIt runs in the background; progress and output show under Activity.","Set up"))
+    try{startedJob(await api("setup.run","",q,"",true))}catch(e){}
+  };
+  const dlg=el("dialog",{style:"background:var(--card);color:var(--fg);border:1px solid var(--line,#888);border-radius:12px;padding:18px;max-width:40em;width:92vw"},
+   el("div",{style:"display:grid;gap:14px"},el("h3",{textContent:"Guided setup",style:"margin:0"}),
+    sec("1. Radio",radio),
+    sec("2. What do you want to do? (several are fine)",...acts.map(x=>el("label",{style:"display:flex;gap:8px"},x.cb,el("span",{textContent:x.a.Label}))),modemBox),
+    sec("3. Programs to install",progBox),
+    sec("4. Your station",call,grid),
+    el("div",{style:"display:flex;gap:8px;justify-content:flex-end"},el("button",{type:"button",textContent:"Cancel",onclick:done}),el("button",{type:"button",className:"primary",textContent:"Review",onclick:review}))));
+  dlg.addEventListener("cancel",e=>{e.preventDefault();done()});document.body.append(dlg);dlg.showModal();
+ };
  function renderRigs(rows){
   const id=input("home-radio"), profile=select((data.Profiles||[]).map(x=>[x.ID,x.Name])), modem=select(modemOpts(false));
   const addForm=hid(form("Add rig",[["Name",id],["Radio",profile],["Modem",modem]],()=>act("rig.add",id.value,profile.value,modem.value)));
   const query=input("Radio model or manufacturer"), searchForm=hid(form("Search",[["Radio model or maker",query]],()=>act("rig.search","",query.value)));
   const model=input("Hamlib model number"), speed=input("CAT baud rate","9600"), profForm=hid(form("Save radio profile",[["Hamlib model",model],["Speed",speed]],()=>act("rig.profile","",model.value,speed.value)));
-  panel.append(toolbar(button("+ Add a rig",()=>reveal(addForm)),button("Find a radio in hamlib",()=>reveal(searchForm)),button("Add a radio by model number",()=>reveal(profForm))),addForm,searchForm,profForm);
+  if(data.NeedsSetup)panel.append(card("Nothing is set up yet","The guided setup asks for your radio and what you want to do with it, then installs and sets up the rest.",toolbar(button("Start the guided setup",openSetup))));
+  panel.append(toolbar(button("Guided setup",openSetup),button("+ Add a rig",()=>reveal(addForm)),button("Find a radio in hamlib",()=>reveal(searchForm)),button("Add a radio by model number",()=>reveal(profForm))),addForm,searchForm,profForm);
   const modemNames=Object.fromEntries((data.Modems||[]).filter(m=>m.Value).map(m=>[m.Value,m.Label]));
   for(const r of rows){
    const name=optional(r.Name),cat=optional(r.Cat),audio=optional(r.Audio),bands=optional(r.Bands);
@@ -295,9 +375,17 @@ document.addEventListener("DOMContentLoaded", () => {
    const ex=rows.find(r=>r.Key==="expert");
    if(ex)panel.append(item("Expert mode",(expert?"On":"Off")+" · shows the settings that need a licence or give a shell. Turning it on asks for the dashboard password; each of those settings asks again when turned on.",[button(expert?"Turn off":"Turn on",()=>act("setting.set","expert",expert?"off":"on"))]));
    const exr=rows.filter(r=>r.Level==="expert"&&!elsewhere(r)&&(expert||r.Changed||r.Value==="on")); // Expert mode hides nothing that is on
-   if(exr.length){
+   if(exr.length||expert||data.Demo){
     const box=el("div",{className:"sec wide"},el("h3",{textContent:"Expert"}),el("p",{className:"warn",textContent:"These can make the radio transmit at full speed under a licence you must hold, or open the station to the network."}));
     for(const r of exr)settingRow(r,box);
+    // Demo mode: two rigs on a simulated radio, wired together through the kernel's loopback card. Shown while it
+    // is on even outside Expert mode, so it can always be turned off.
+    if(data.Demo){
+     box.append(item("Demo mode","On: rigs sim-a and sim-b run "+data.Demo+" on a simulated radio, wired together through the kernel's loopback sound card. Nothing is transmitted.",[button("Turn off…",async()=>{try{const plan=await api("demo.off");if(await askConfirm("Turning demo mode off:\n\n"+plan,"Turn off"))startedJob(await api("demo.off","","",plan,true))}catch(e){}})]));
+    }else if(expert){
+     const modem=select([["","Choose a modem"],...(data.DemoModems||[]).map(m=>[m,m])],"");
+     box.append(item("Demo mode","Two rigs (sim-a and sim-b) on hamlib's dummy radio, wired to each other through the kernel's loopback sound card: try a modem pair with no radio. Nothing is transmitted. It loads a kernel module, so it asks for the administrator password; not in a container.",[modem,button("Turn on…",async()=>{const m=modem.value;if(!m){show("Choose the modem for the two simulated radios first.");return}try{const plan=await api("demo.plan","",m);if(await askConfirm("Turning demo mode on:\n\n"+plan,"Turn on"))startedJob(await api("demo.run","",m,plan,true))}catch(e){}})]));
+    }
     panel.append(box);
    }
    panel.append(homes);
@@ -356,12 +444,14 @@ document.addEventListener("DOMContentLoaded", () => {
    const dev=input("/dev/serial/by-id/...",data.GPS?.device||""),addr=input("host:2947",data.GPS?.addr||"");
    const devForm=hid(form("Use receiver",[["USB receiver",dev]],()=>act("gps.configure","device",dev.value))),addrForm=hid(form("Use gpsd",[["Address",addr]],()=>act("gps.configure","external",addr.value)));
    panel.append(item("GPS",data.GPS?(data.GPS.off?"Off · ":"On · ")+(data.GPS.device?"USB receiver "+data.GPS.device:data.GPS.addr?"gpsd at "+data.GPS.addr:"configured"):"not set up",[pencil(devForm,"USB receiver"),pencil(addrForm,"Existing gpsd"),data.GPS?button(data.GPS.off?"Turn on":"Turn off",()=>act("gps.toggle","",data.GPS.off?"on":"off")):null,button("Read grid",()=>act("gps.grid")),data.GPS?button("Remove",async ()=>{if(await askConfirm("Remove GPS configuration?"))act("gps.remove","","","",true)}):null],devForm,addrForm));
+  }else if(current==="Support"){renderSupport()
   }else if(current==="Doctor"){
    panel.append(toolbar(button("Run checks",async()=>{try{const results=await api("doctor.check");panel.replaceChildren();for(const r of results)panel.append(item(r.Name,r.Detail,[r.Fix?button("Review and run fix",async ()=>{if(await askConfirm(r.Fix))(async()=>{try{const res=await api("doctor.fix",r.Name,"","",true);if(res&&res.job)startedJob(res);else if(res)show(res);await load()}catch(e){}})()}):null]))}catch(e){}})));
   }
   if(!panel.children.length)panel.append(card("No "+current.toLowerCase()+" to display","Connect hardware or add configuration, then refresh this section."));
  }
- async function load(){try{const r=await fetch("/api/manage",{cache:"no-store"});if(r.status===401){location.href="/login";return}if(!r.ok)throw Error("Management unavailable");data=await r.json();render()}catch(e){status.textContent=e.message}}
+ async function load(){try{const r=await fetch("/api/manage",{cache:"no-store"});if(r.status===401){location.href="/login";return}if(!r.ok)throw Error("Management unavailable");data=await r.json();render();if(!setupOpened&&new URLSearchParams(location.search).has("setup")){setupOpened=true;openSetup()}}catch(e){status.textContent=e.message}}
+ let setupOpened=false; // ?setup (the overview's link) opens the guided setup once
  window.hamstackOpenSection=name=>{current=name;render();$("manage-panel").scrollIntoView({behavior:"smooth",block:"start"})};
  $("manage-refresh").onclick=load;load();
  setInterval(()=>{if(!document.hidden && !busy && ["Updates","Maintenance"].includes(current)&&!panel.querySelector("form:not([hidden])"))load()},30000);

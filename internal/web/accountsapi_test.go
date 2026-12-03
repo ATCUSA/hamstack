@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -140,5 +141,39 @@ func TestGrantsAndGroupsFromTheDashboard(t *testing.T) {
 	}
 	if _, grants, _ := LoadAccess(pwf); len(grants) != 0 {
 		t.Errorf("revoked: %+v", grants)
+	}
+}
+
+func (*fakeBackend) Report(r ReportRequest) ([]byte, error) {
+	return []byte("ZIP:" + r.Since + ":" + r.What), nil
+}
+
+// The report holds every service's log and config: an admin's, like the services themselves.
+func TestReportIsForAdmins(t *testing.T) {
+	_, ts, _ := accountsSetup(t, map[string]Level{"k0club": Member, "k1abc": Admin})
+	member, _ := loginAs(t, ts, "k0club", "k0club-pass")
+	admin, _ := loginAs(t, ts, "k1abc", "k1abc-pass")
+	post := func(c *http.Client, hdr bool) *http.Response {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/report", strings.NewReader(`{"since":"-2h","what":"no audio"}`))
+		if hdr {
+			req.Header.Set("X-Hamstack", "1")
+		}
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := post(member, true); r.StatusCode != http.StatusForbidden {
+		t.Fatalf("a member: %d", r.StatusCode)
+	}
+	if r := post(admin, false); r.StatusCode != http.StatusForbidden {
+		t.Fatalf("without the dashboard's header (another site's form): %d", r.StatusCode)
+	}
+	r := post(admin, true)
+	defer r.Body.Close()
+	b, _ := io.ReadAll(r.Body)
+	if r.StatusCode != http.StatusOK || string(b) != "ZIP:-2h:no audio" || !strings.HasPrefix(r.Header.Get("Content-Disposition"), "attachment;") {
+		t.Fatalf("an admin: %d %q %v", r.StatusCode, b, r.Header)
 	}
 }

@@ -15,7 +15,7 @@ import (
 // With --monitor, xara prints what it hears to its output as plain text: "— heard K1ABC → W1AW (2300 Hz) —", the text
 // of a link ("[Winlink: N bytes of compressed message data]" for a Winlink exchange), "— K1ABC → W1AW ended (why) —",
 // and the same for its own links ("— connected … —", "— disconnected —"). Its trace lines start with a time in
-// seconds ("   12.345 > Connect ..."), its notices with "xara". Taken from xara's source (NR5P fork, rxtext.rs); a
+// seconds ("   12.345 > Connect ..."), its notices with "xara". Taken from xara's source (NR5P fork, rxtext.rs; anelson's xara has no --monitor); a
 // line it heard on the air has not been seen yet.
 
 var xaraTraceRE = regexp.MustCompile(`^\s*\d+\.\d{3}\s`)

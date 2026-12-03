@@ -1,7 +1,9 @@
 # hamstack
 
-Set up and manage amateur radio software (starting with Winlink) from one
-tool: install packages, write configs, run services as systemd user units.
+Install and manage ham radio software on Linux, at the radio or headless: open-source modes and programs (WSJT-X,
+JS8Call, the fl suite, Direwolf and Xastir, Winlink through Pat with Mercury, Data2G, ardopcf or xara, rig control),
+current builds instead of stale distribution packages, their configuration written for your radio, and each run as a
+systemd user service, from a terminal or a browser dashboard.
 Early development; see the roadmap below.
 
 ## Quick start
@@ -13,12 +15,19 @@ Run `hamstack` in a terminal. On a fresh install it asks how you want to use it:
    convenient installer and manager. The dashboard can be added any time (interface: Settings, Remote access, or
    `hamstack dashboard on`).
 
-Choose "not now" and it is not asked again; `hamstack setup winlink` and `hamstack dashboard on` are always there.
+Choose "not now" and it is not asked again; `hamstack setup` and `hamstack dashboard on` are always there.
+
+The guided setup asks for the radio first (or none), then what you want to do with it, several at once: FT8 and other
+weak-signal modes, JS8, fldigi's keyboard modes, Winlink, VHF/UHF packet and APRS, rig control for other programs.
+Winlink asks how Pat reaches Winlink, with the modems in alphabetical order and none preselected (ARDOP, Data2G,
+Direwolf packet, Mercury, xara, or the internet). Then the programs, with what those activities need marked. The
+dashboard has the same setup (Settings, Rigs, Guided setup; the overview links to it while nothing is set up), and
+without questions: `hamstack setup --radio ic7300 --activities ft8,winlink --winlink-modem ardopcf --callsign N0CALL`.
 The guided setup compares the distribution's hamlib and Direwolf with the newest release and lets you choose whether to build
 the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib).
 
     go build -o bin/hamstack ./cmd/hamstack
-    ./bin/hamstack setup winlink          # guided: radio, callsign, install, services, check, start
+    ./bin/hamstack setup          # guided: radio, what you want to do, programs, callsign, install, services, check, start
     ./bin/hamstack                        # the single-window interface (see below)
 
 No radio? Choose the `dummy` radio profile to try everything without transmitting.
@@ -73,7 +82,7 @@ an HF rig with Mercury and a VHF/UHF rig.
     hamstack rig set hf modem none         # also: name, profile, bands, cat, audio
     hamstack pat on|off                    # Winlink client, shared by all rigs (runs once a station is added)
 
-`setup winlink` creates the first rig for you. Systemd units are templates (`hamstack-rigctld@hf`,
+`setup` creates the first rig for you. Systemd units are templates (`hamstack-rigctld@hf`,
 `hamstack-mercury@hf`) so adding a rig never needs new unit files, and they hold no device paths: each
 runs `hamstack run`, which finds the radio's serial port and sound card when the service starts, using the
 USB identity (vendor, product, serial number) saved with the rig. A radio on another USB port, or moved to
@@ -265,7 +274,7 @@ attaches to. Things to know:
 
 Every port the stack uses (rigctld, each modem's ARQ and UI ports, Direwolf's AGW and KISS, Pat's web UI, gpsd), whether something
 is listening, and **who can connect**: this computer only, or any computer on your network. That is read from what is really
-listening (`/proc/net/tcp`), not from what the configuration expects. Mercury's UI port (a WebSocket for the mercury-qt program, not a web page) and
+listening (`/proc/net/tcp`), not from what the configuration expects. Mercury's UI port (a WebSocket for Mercury UI and mercury-qt, not a web page) and
 Direwolf's AGW and KISS ports listen on every interface with no password; they are flagged. Mercury has no setting to
 listen on this computer only, so the way to hold its UI port in is a firewall rule (Change access on the Network tab). It also shows this computer's addresses and the AX.25 kernel state.
 hamstack cannot see your firewall rules.
@@ -308,7 +317,7 @@ Data2G is the second HF modem, an alternative to Mercury, chosen per rig. One mo
 
     hamstack rig add hf --profile ic7300mk2 --modem data2g
     hamstack rig set hf modem data2g           # or mercury, direwolf, none; in the interface: m on the Rigs tab
-    hamstack setup winlink --components rigctld,data2g,pat
+    hamstack setup --components rigctld,data2g,pat
 
 It is a service like the others (`hamstack-data2g@RIG`, `data2g@RIG` on the command line), keyed through the rig's rigctld (Hamlib model 2) so
 the CAT port has one owner, and it stops with it. `hamstack run data2g RIG` works out the radio's sound card each time it starts: it finds the card's
@@ -333,7 +342,9 @@ when you log out of the dashboard. Without the dashboard, the page listens on th
 Data2G keeps its page locked until it has a password of its own. Set it on the Radios page (Data2G: **Set page password…**, which needs the
 dashboard password again, since the page can change Data2G's settings and key the radio), or with `hamstack data2g password [RIG]` in a terminal.
 It is stored hashed in that rig's `data2g.conf`, and the running service picks it up without a restart. Turning the modem pages on from the
-dashboard (Settings) also needs the dashboard password again.
+dashboard (Settings) also needs the dashboard password again. Until the password is set, the page through the dashboard says so and links to
+the Radios page, where the password dialog opens by itself (Data2G's own locked page names `data2g-web` and `data2g-gui`, which a hamstack
+install does not have).
 
 Tested: the relay in unit tests (logins only, the dashboard's cookie kept from Data2G, writes and WebSocket from another site refused, the
 WebSocket closed at logout); Data2G's page, login and paths read from a running Data2G on a Raspberry Pi.
@@ -365,15 +376,24 @@ dashboard relays noVNC in the browser to it. "Full desktop" shares the computer'
   rigctl", `localhost:4532` (the rig's port in `hamstack rigs`), and the radio's sound card.
 - **Certificate.** Give your own (`--cert`/`--key`, a chain is fine), for example one from a private CA renewed by `step ca renew`: the
   dashboard picks up a renewed certificate without a restart. Without one it makes a self-signed certificate for this computer's names.
-- **Port 443** is below the range a user service may use, so `web on` lowers `net.ipv4.ip_unprivileged_port_start` to the dashboard's
-  port in `/etc/sysctl.d/60-hamstack-web.conf`.
+- **Port 443** is below the range a user service may use, so `web on` lowers `net.ipv4.ip_unprivileged_port_start` in
+  `/etc/sysctl.d/60-hamstack-web.conf`: to 80 when the dashboard is on 443, so that plain `http://HOST/` is sent on to
+  `https://` (that opens ports 80 and up to every account on the computer), otherwise to the dashboard's port.
 - Services: `hamstack-web` (in `hamstack start` and `status`), and on demand `hamstack-vnc@APP` (closes with the program) and
   `hamstack-desktop`.
 
 ## Dashboard pages, activity and logs
 
-The dashboard has six pages: **Overview** (the radio cards and a glance at the services), **Radios** (one page per
-radio: its controls, modems, radio setup, sound, Pat, its own switches under **Settings for this radio**, and its
+To report a problem, use the dashboard's Settings, **Support** (describe what happened, choose when, download) or run
+`hamstack report [--since TIME] [--until TIME] [--lines N]`, and attach the zip to the issue. It holds `issue.md` (the bug form, filled in),
+`summary.txt` (version, distribution, rigs, devices, the doctor's checks, the services' states), `logs/` (each service's log: the last 200
+lines, or the time range you chose) and `config/` (hamstack's config, the files it writes for each rig, its systemd units, and the Pat
+settings it manages). Callsigns, grid squares, your account and computer names are replaced, password, key and token values are removed,
+private keys are cut out, and Pat's config file itself is never read (it holds the Winlink password). Look it over before you share it: a
+program's own log can still mention something personal.
+
+The dashboard has six pages: **Overview** (what can be opened in a new tab right now: Pat's and Data2G's pages, programs shown in the browser, the shared desktop; then the radio cards and a glance at the services), **Radios** (one page per
+radio: its controls, modems, radio setup, sound (choose the radio's sound card there), Pat, its own switches under **Settings for this radio**, and its
 ports), **Apps** (programs in the browser and the shared desktop; each program's own page has start at login and its
 log), **Services** (every service: state, start/stop/restart, start at login, and a Log button), **Updates** (updates,
 programs, system, maintenance, and the Activity section) and **Settings** (rigs, sites, stations, devices, network,
@@ -520,7 +540,7 @@ Fedora); services running with nobody logged in (linger) also need `audio` for s
     hamstack groups           # where you stand: account, this login, and your service manager
     hamstack groups fix       # adds you with usermod, showing the command first
 
-`setup winlink` offers this. Adding a group only helps services after your login and the user
+`setup` offers this. Adding a group only helps services after your login and the user
 service manager restart: log out and in, then `sudo systemctl restart user@UID.service` (or
 reboot). `doctor` reports which of those is still pending.
 
@@ -536,7 +556,7 @@ The fix is a source build of the latest hamlib:
 It shows a disclaimer first (it installs compilers and development libraries, takes a while,
 and leaves those packages installed), verifies the release tarball's checksum, builds in a
 temporary folder and installs to `~/.local`. Your distribution's hamlib is left alone and
-hamstack prefers the newer copy even if `~/.local/bin` is not first on PATH. `setup winlink`
+hamstack prefers the newer copy even if `~/.local/bin` is not first on PATH. `setup`
 offers this when your radio needs it; an unattended run (`--yes`) only does it with
 `--allow-source-build`. `hamstack update` rebuilds a source-built hamlib the same way.
 
@@ -639,7 +659,7 @@ several minutes; later runs reuse the instances and take about six.
 ## Roadmap
 1. Core, profiles, `versions`, `doctor` (done)
 2. systemd user units: rigctld, Mercury, Pat, `status`/`start`/`stop`/`logs` (done; tested with the dummy profile only)
-3. `install`/`update`, guided `setup winlink`, TUI (done; no real radio tested yet)
+3. `install`/`update`, guided `setup`, TUI (done; no real radio tested yet)
 4. Direwolf, Digirig and KISS packet
 5. Fedora, release pipeline, one-line installer
 

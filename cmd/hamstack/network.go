@@ -48,7 +48,9 @@ func networkRows(cfg config.Config, ls []netinfo.Listener) []netRow {
 			add("mercury@"+rig.ID, "HF modem: ARQ data", data, "")
 			add("mercury@"+rig.ID, "HF modem: broadcast", bcast, "")
 			if cfg.UI {
-				add("mercury@"+rig.ID, "HF modem: UI port (mercury-qt)", ui, "no password; not a web page")
+				add("mercury@"+rig.ID, "HF modem: UI port (mercury-ui, mercury-qt)", ui, "no password; not a web page")
+			} else { // listed either way, so that installing the firewall approves its port in advance
+				add("mercury@"+rig.ID, "HF modem: UI port for Mercury UI", ui, "only with Mercury UI installed; kept to this computer; no password")
 			}
 		case config.Xara:
 			command, data := config.XaraPorts(rig)
@@ -74,7 +76,11 @@ func networkRows(cfg config.Config, ls []netinfo.Listener) []netRow {
 			add("ardopcf@"+rig.ID, "ARDOP modem: screen (web page)", config.ArdopGUIPort(rig), "only when turned on; kept to this computer; no password")
 		case config.Direwolf:
 			agwPort, kiss := config.DirewolfPorts(rig)
-			add("direwolf@"+rig.ID, "packet TNC: AGW", agwPort, "Pat and 'hamstack packet' connect here; no password")
+			who := "'hamstack packet' and APRS programs connect here; no password"
+			if cfg.PatEnabled() {
+				who = "Pat and " + who
+			}
+			add("direwolf@"+rig.ID, "packet TNC: AGW", agwPort, who)
 			if kiss > 0 {
 				add("direwolf@"+rig.ID, "packet TNC: KISS", kiss, "no password")
 			}
@@ -119,7 +125,7 @@ func cmdNetwork() error {
 	ls := netinfo.Listeners("/")
 	rows := networkRows(cfg, ls)
 	if len(rows) == 0 {
-		fmt.Println("Nothing is set up yet, so there are no network ports to show (hamstack setup winlink).")
+		fmt.Println("Nothing is set up yet, so there are no network ports to show (hamstack setup).")
 	} else {
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "SERVICE\tWHAT\tPORT\tWHO CAN CONNECT\tNOTE")

@@ -67,8 +67,25 @@ func cmdInstall(args []string) error {
 	force := fs.Bool("force", false, "reinstall even if already installed")
 	fromSource := fs.Bool("from-source", false, "build from source instead of using the distribution's package (newest release; installs compilers)")
 	list := fs.Bool("list", false, "list every program, how it would be installed, and what it needs")
+	registered := fs.Bool("registered", false, "xara: build with its registered speeds, for a VARA licence holder (--registered=false: the plain build); remembered for updates")
 	if err := fs.Parse(flags); err != nil {
 		return err
+	}
+	regGiven := false
+	fs.Visit(func(f *flag.Flag) { regGiven = regGiven || f.Name == "registered" })
+	if regGiven {
+		if !slices.Contains(pos, config.Xara) {
+			return fmt.Errorf("--registered is a xara build option: hamstack install xara --registered")
+		}
+		buildRegistered = registered // this run, a dry run included; saved below for later updates
+		if !*dry {
+			if _, err := mutateOnly(func(c *config.Config) (string, error) { c.XaraRegisteredBuild = *registered; return "", nil }); err != nil {
+				return err
+			}
+		}
+		if p, _ := catalog.ByName(config.Xara); versions.FindInstalled(p) != nil {
+			*force = true // asking for the other kind of build means building it again
+		}
 	}
 	if *list {
 		return cmdInstallList()
@@ -123,6 +140,10 @@ func cmdInstall(args []string) error {
 			if !canBuildFromSource(n) {
 				return fmt.Errorf("%s cannot be built from source by hamstack (it is already built from source, or has no recipe yet)", n)
 			}
+			src[n] = true
+		}
+	} else if !*yes && isTerminal() && stdinIsTerminal() { // fresh or stale (a dry run asks too: it changes the plan shown): the newer release built from source, when the distribution's is older
+		for n := range offerFresher(&asker{in: bufio.NewReader(os.Stdin), out: os.Stdout}, requested, false) {
 			src[n] = true
 		}
 	}
@@ -224,7 +245,7 @@ func buildInstallStepsSrc(names []string, force bool, fromSource map[string]bool
 				latest, _ = versions.Latest(ctx, pkg) // "" when it cannot be looked up: AppPlan says so if a build needs it
 			}
 			var nt string
-			s, nt, err = install.AppPlan(ctx, env, pkg, latest, fromSource[n])
+			s, nt, err = install.AppPlan(ctx, env, withBuildOptions(pkg, loadCfg()), latest, fromSource[n])
 			notice = joinNotices(notice, nt)
 			if n == install.GPSD {
 				notice = joinNotices(notice, install.GPSDNotice(env))
@@ -388,4 +409,23 @@ func installHints(env install.Env, names []string, fromSource map[string]bool) s
 		}
 	}
 	return b.String()
+}
+
+// buildRegistered is install --registered for this run (nil: not given; the config says).
+var buildRegistered *bool
+
+// withBuildOptions adds the build options the config asks for to a program's source recipe (a copy: the catalog is
+// shared): xara's registered feature, for a VARA licence holder.
+func withBuildOptions(pkg catalog.Package, cfg config.Config) catalog.Package {
+	reg := cfg.XaraRegisteredBuild
+	if buildRegistered != nil {
+		reg = *buildRegistered
+	}
+	if pkg.Name == config.Xara && reg && pkg.Source != nil {
+		src := *pkg.Source
+		src.Args = append(slices.Clone(src.Args), "--features", "registered")
+		src.Notes = strings.Replace(src.Notes, "The plain build: no registered (VARA licence) speeds.", "Built with registered speeds (--features registered), for a VARA licence holder.", 1)
+		pkg.Source = &src
+	}
+	return pkg
 }

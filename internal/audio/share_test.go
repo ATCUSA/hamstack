@@ -88,6 +88,9 @@ func TestSharedConfigListensToManyAndKeepsCardsApart(t *testing.T) {
 	if !strings.Contains(conf, "channels 1") || !strings.Contains(conf, "channels 2") {
 		t.Errorf("channels:\n%s", conf)
 	}
+	if lb := SharedConfig("b", "", "Loopback,DEV=1", 5, CardCaps{Capture: 2, Playback: 2, Rate: 48000}); !strings.Contains(lb, `pcm "hw:CARD=Loopback,DEV=1"`) || strings.Contains(lb, "DEV=0") {
+		t.Errorf("a rig on a card's other device shares that device:\n%s", lb)
+	}
 	other := SharedConfig("vhf", "Digirig", "Device", 4, CardCaps{Capture: 1, Playback: 2, Rate: 48000})
 	if keys(conf) == keys(other) {
 		t.Error("two rigs must not share an IPC key: their cards would be mixed up")

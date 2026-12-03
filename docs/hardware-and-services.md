@@ -17,7 +17,7 @@ Fedora); services running with nobody logged in (linger) also need `audio` for s
     hamstack groups           # where you stand: account, this login, and your service manager
     hamstack groups fix       # adds you with usermod, showing the command first
 
-`setup winlink` offers this. Adding a group only helps services after your login and the user
+`setup` offers this. Adding a group only helps services after your login and the user
 service manager restart: log out and in, then `sudo systemctl restart user@UID.service` (or
 reboot). `doctor` reports which of those is still pending.
 
@@ -33,7 +33,7 @@ The fix is a source build of the latest hamlib:
 It shows a disclaimer first (it installs compilers and development libraries, takes a while,
 and leaves those packages installed), verifies the release tarball's checksum, builds in a
 temporary folder and installs to `~/.local`. Your distribution's hamlib is left alone and
-hamstack prefers the newer copy even if `~/.local/bin` is not first on PATH. `setup winlink`
+hamstack prefers the newer copy even if `~/.local/bin` is not first on PATH. `setup`
 offers this when your radio needs it; an unattended run (`--yes`) only does it with
 `--allow-source-build`. `hamstack update` rebuilds a source-built hamlib the same way.
 

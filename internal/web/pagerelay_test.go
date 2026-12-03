@@ -238,3 +238,34 @@ func TestPatPageTellsMailFromConnectingFromSettings(t *testing.T) {
 		t.Error("compose is for a station")
 	}
 }
+
+// Data2G with no password shows a page naming commands a hamstack install does not have: the relay shows its own,
+// leading to where the dashboard sets the password, and passes the page through once it is set.
+func TestLockedModemPageLeadsToTheDashboard(t *testing.T) {
+	port, _ := fakeData2G(t)
+	s := New(&fakeBackend{}, Options{PasswordFile: pwFile(t), Logf: func(string, ...any) {}})
+	dash := httptest_TLS(t, s)
+	locked := true
+	page := httptest.NewTLSServer(s.pageRelay(ModemPage{Name: "data2g@hf", Title: "Data2G (hf)", Target: port, Profiles: []string{"rig:hf"},
+		Locked: func() bool { return locked }, SetURL: "/radios?rig=hf&set=data2g-password"}, "8443"))
+	t.Cleanup(page.Close)
+	c := clientFor(dash)
+	login(t, dash, c, "secret-pass")
+	get := func() (int, string) {
+		r, err := c.Get(page.URL + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		b, _ := io.ReadAll(r.Body)
+		return r.StatusCode, string(b)
+	}
+	code, body := get()
+	if code != http.StatusServiceUnavailable || !strings.Contains(body, "needs a page password") || !strings.Contains(body, ":8443/radios?rig=hf&amp;set=data2g-password") || strings.Contains(body, "DATA2G PAGE") {
+		t.Fatalf("locked: %d %s", code, body)
+	}
+	locked = false
+	if code, body := get(); code != http.StatusOK || body != "DATA2G PAGE" {
+		t.Fatalf("unlocked, the page itself: %d %s", code, body)
+	}
+}

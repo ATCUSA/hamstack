@@ -54,9 +54,13 @@ func TestRigSwitchOnFollowsTheDefaults(t *testing.T) {
 
 // Turning on a shell, a carrier or VARA licence speeds is an Expert setting; turning them off never is.
 func TestExpertOnlyRequests(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // start from no saved settings, not the developer's
 	for _, r := range []web.ManagementRequest{
 		{Action: "dashboard.console", Value: "on"}, {Action: "dashboard.tune", Value: "on"},
 		{Action: "setting.set", ID: "rig:hf:xara-registered", Value: "on"}, {Action: "rig.set", Value: "xara-registered", Extra: "on"},
+		// an empty value flips a toggle, so it can turn one on
+		{Action: "setting.set", ID: "rig:hf:xara-registered"}, {Action: "setting.set", ID: "xara-registered-build"},
+		{Action: "setting.set", ID: "xara-registered-build", Value: "on"},
 	} {
 		if !expertOnly(r) {
 			t.Errorf("%+v must need Expert mode", r)
@@ -65,6 +69,7 @@ func TestExpertOnlyRequests(t *testing.T) {
 	for _, r := range []web.ManagementRequest{
 		{Action: "dashboard.console", Value: "off"}, {Action: "dashboard.tune", Value: "off"},
 		{Action: "setting.set", ID: "rig:hf:xara-registered", Value: "off"}, {Action: "setting.set", ID: "rig:hf:xara-gui", Value: "on"},
+		{Action: "setting.set", ID: "xara-registered-build", Value: "off"}, {Action: "setting.set", ID: "xara-registered-build", Value: "default"},
 	} {
 		if expertOnly(r) {
 			t.Errorf("%+v must not", r)
@@ -125,6 +130,20 @@ func TestEffectiveReach(t *testing.T) {
 	} {
 		if got := effectiveReach(tc.open, tc.scope, tc.enforced); got != tc.want {
 			t.Errorf("%+v: %q", tc, got)
+		}
+	}
+}
+
+// Demo mode is gated by its action names, whatever the value: no empty or odd value gets past Expert mode.
+func TestDemoModeIsExpertOnly(t *testing.T) {
+	if expertOnly(web.ManagementRequest{Action: "demo.off"}) {
+		t.Error("turning demo mode off only removes things: it is not kept for Expert mode")
+	}
+	for _, a := range []string{"demo.plan", "demo.run"} {
+		for _, v := range []string{"", "off", "default", "xara"} {
+			if !expertOnly(web.ManagementRequest{Action: a, Value: v}) {
+				t.Errorf("%s %q is not kept for Expert mode", a, v)
+			}
 		}
 	}
 }

@@ -88,6 +88,13 @@ type State struct {
 	Unused         []Unused         `json:"unused,omitempty"` // installed programs that run as a service but that no rig uses yet
 	Desktop        bool             `json:"desktop"`          // the computer's desktop can be shared
 	DesktopRunning bool             `json:"desktopRunning"`
+	Pages          []PageLink       `json:"pages,omitempty"` // web pages the dashboard serves on ports of their own (Pat's, Data2G's)
+}
+
+// PageLink is a page served on a port of its own: the browser opens https://<the dashboard's host>:Port/.
+type PageLink struct {
+	Title string `json:"title"`
+	Port  int    `json:"port"`
 }
 
 // Unused is a program that is installed and could run as a service, but nothing is set up to run it: it would
@@ -283,6 +290,7 @@ func (s *Server) routes() []route {
 		{"GET /api/jobs/{id}", view, s.jobGet},
 		{"POST /api/jobs/{id}/cancel", admin, s.action(s.jobCancel)},
 		{"GET /api/logs/{name}", view, s.logsGet},
+		{"POST /api/report", admin, s.action(s.reportPost)}, // every service's log and config: an admin's
 		{"POST /api/desktop/close", owner, s.action(s.closeDesktop)},
 		{"GET /api/rigs", view, s.rigStates},
 		{"GET /api/radio", view, s.radioData},
@@ -419,6 +427,13 @@ func (s *Server) profilesOf(kind, name string) []string {
 	return []string{"*"}
 }
 
+// alsoLoopback says whether a listen host is one address that loopback does not reach (a LAN address), so the server
+// listens on 127.0.0.1 too.
+func alsoLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && !ip.IsLoopback() && !ip.IsUnspecified()
+}
+
 // ListenAndServe serves the dashboard over HTTPS. A renewed certificate is picked up on the next connection,
 // with no restart.
 func (s *Server) ListenAndServe() error {
@@ -439,9 +454,47 @@ func (s *Server) ListenAndServe() error {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go s.pageRelays(ctx, host, port, tlsCfg)
+		if alsoLoopback(host) {
+			// "The network" listens on the LAN address, which loopback does not reach: localhost works too.
+			lo := net.JoinHostPort("127.0.0.1", port)
+			if l, err := net.Listen("tcp", lo); err == nil {
+				s.opt.Logf("dashboard also on https://%s", lo)
+				go func() { _ = srv.ServeTLS(redirectPlainHTTP(l), "", "") }()
+			} else {
+				s.opt.Logf("dashboard: cannot also listen on %s: %v", lo, err)
+			}
+		}
+		if port == "443" {
+			s.redirectPort80(host)
+		}
 	}
-	s.opt.Logf("dashboard on https://%s", s.opt.Addr)
-	return srv.ListenAndServeTLS("", "")
+	l, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	s.opt.Logf("dashboard on https://%s (plain http:// on this port is sent to https://)", s.opt.Addr)
+	return srv.ServeTLS(redirectPlainHTTP(l), "", "")
+}
+
+// redirectPort80 sends plain http://HOST/ on to the dashboard, when the dashboard has the standard HTTPS port and
+// port 80 is free and open to this user (the kernel keeps ports under its unprivileged limit for root). Otherwise
+// it says why once and goes on: the dashboard does not depend on it.
+func (s *Server) redirectPort80(host string) {
+	hosts := []string{host}
+	if alsoLoopback(host) {
+		hosts = append(hosts, "127.0.0.1")
+	}
+	for _, h := range hosts {
+		addr := net.JoinHostPort(h, "80")
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			s.opt.Logf("dashboard: plain http://%s/ is not redirected: %v", h, err)
+			continue
+		}
+		srv := &http.Server{Handler: portRedirect("443"), ReadHeaderTimeout: 10 * time.Second, ErrorLog: s.serverErrorLog()}
+		go func() { _ = srv.Serve(l) }()
+		s.opt.Logf("dashboard: http://%s/ is sent to https://", h)
+	}
 }
 
 // serverErrorLog drops the TLS handshake noise from scanners and browsers that distrust the certificate; anything
@@ -872,7 +925,7 @@ var pagesList = []dashPage{
 	{"/apps", "Apps", "apps.html", ""},
 	{"/services", "Services", "services.html", ""},
 	{"/updates", "Updates", "updates.html", "Updates,Programs,System,Maintenance"},
-	{"/settings", "Settings", "settings.html", "Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,Accounts,GPS,Doctor"},
+	{"/settings", "Settings", "settings.html", "Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,Accounts,GPS,Doctor,Support"},
 }
 
 type navItem struct {
@@ -901,7 +954,19 @@ func (s *Server) page(p dashPage) http.HandlerFunc {
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(s.be.State())
+	st := s.be.State()
+	if mp, ok := s.be.(ModemPages); ok {
+		running := map[string]bool{}
+		for _, v := range st.Services {
+			running[v.Name] = v.State == "running"
+		}
+		for _, p := range mp.ModemPages() {
+			if running[p.Name] { // a page whose program is not running would only say it is not answering
+				st.Pages = append(st.Pages, PageLink{Title: p.Title, Port: p.Port})
+			}
+		}
+	}
+	_ = json.NewEncoder(w).Encode(st)
 }
 
 func reply(w http.ResponseWriter, err error) {

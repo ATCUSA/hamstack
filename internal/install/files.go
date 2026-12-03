@@ -20,8 +20,12 @@ import (
 // Download fetches url into dest. If wantSHA256 is non-empty the download is rejected
 // unless its SHA-256 matches. The file is only moved into place once it is verified.
 func Download(ctx context.Context, url, dest, wantSHA256 string) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	// No limit on the whole download, which a slow link and a large file (an AppImage of 150 MB) can rightly need:
+	// it stops when nothing has arrived for downloadStall.
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	stall := time.AfterFunc(downloadStall, cancel)
+	defer stall.Stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -41,7 +45,11 @@ func Download(ctx context.Context, url, dest, wantSHA256 string) error {
 	}
 	defer os.Remove(tmp.Name())
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(resp.Body, maxDownload+1))
+	body := &progressReader{r: resp.Body, total: resp.ContentLength, stall: stall, every: downloadReport, next: time.Now().Add(downloadReport)}
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(body, maxDownload+1))
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("download %s: nothing arrived for %s after %d MB (is the network up?)", url, downloadStall, n>>20)
+	}
 	if err == nil && n > maxDownload {
 		err = fmt.Errorf("download %s: larger than %d MB, refusing it", url, maxDownload>>20)
 	}
@@ -136,7 +144,9 @@ func fetchSource(name, url, wantSHA256 string) (work, src string, err error) {
 	if err = os.Mkdir(out, 0o755); err != nil {
 		return work, "", err
 	}
-	top, err := ExtractAll(archive, out)
+	// Links kept when they stay inside the source (xara's crates/xara/README.md -> ../../README.md, which its code
+	// includes): a source tree may rely on them, and ExtractTree refuses any that leads out.
+	top, err := ExtractTree(archive, out)
 	if err != nil {
 		return work, "", fmt.Errorf("unpacking the %s source: %w", name, err)
 	}
@@ -367,4 +377,34 @@ func ExtractTree(archive, dir string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// downloadStall is how long a download may receive nothing before it is given up; downloadReport, how often a long
+// one says how far it has got.
+var downloadStall, downloadReport = 90 * time.Second, 15 * time.Second
+
+// progressReader keeps the stall timer from firing while data arrives, and reports progress now and then.
+type progressReader struct {
+	r           io.Reader
+	total, done int64
+	stall       *time.Timer
+	every       time.Duration
+	next        time.Time
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if n > 0 {
+		p.stall.Reset(downloadStall)
+		p.done += int64(n)
+		if now := time.Now(); now.After(p.next) {
+			p.next = now.Add(p.every)
+			if p.total > 0 {
+				fmt.Printf("  downloaded %d of %d MB\n", p.done>>20, p.total>>20)
+			} else {
+				fmt.Printf("  downloaded %d MB\n", p.done>>20)
+			}
+		}
+	}
+	return n, err
 }

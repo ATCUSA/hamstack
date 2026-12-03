@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -577,7 +578,10 @@ func (webBackend) ModemPages() []web.ModemPage {
 			continue
 		}
 		_, _, _, page := config.Data2GPorts(r)
-		out = append(out, web.ModemPage{Name: "data2g@" + r.ID, Title: "Data2G (" + rigLabel(r) + ")", Port: config.Data2GPagePort(r), Target: page, Profiles: []string{"rig:" + r.ID}})
+		id := r.ID
+		out = append(out, web.ModemPage{Name: "data2g@" + r.ID, Title: "Data2G (" + rigLabel(r) + ")", Port: config.Data2GPagePort(r), Target: page, Profiles: []string{"rig:" + r.ID},
+			Locked: func() bool { f, err := data2gSettingsFile(id); return err == nil && !hasData2GPassword(f) },
+			SetURL: "/radios?rig=" + url.QueryEscape(r.ID) + "&set=data2g-password"})
 	}
 	return out
 }

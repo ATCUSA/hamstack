@@ -1,4 +1,8 @@
+# Developer tools for working on hamstack (`mise install`). hamstack itself needs none of them: it is one static binary.
 [tools]
 go = "1.27"
-node = "26"
+node = "26"     # the website (site/)
 task = "3"
+# The Pop!_OS test VM (scripts/popos-vm.sh): OpenTofu makes it, Ansible makes it Pop!_OS.
+opentofu = "1.13"
+"pipx:ansible-core" = "2.21"   # the playbook uses only Ansible's built-in modules

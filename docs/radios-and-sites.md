@@ -49,19 +49,17 @@ real radio has not been tried.
 
 ### xara: a VARA-compatible modem
 
-[xara](https://github.com/NR5P/xara) is an open-source (MIT) modem for Linux that its authors say is compatible
+[xara](https://github.com/anelson/xara) is an open-source (MIT) modem for Linux that its authors say is compatible
 with VARA HF 4.9.0 and VARA FM 4.4.0. Pat drives it through its VARA HF connection, like Mercury and Data2G. Unlike
 those two, it can connect to gateways that run VARA, not only to stations running the same modem. Winlink lists
 gateways that accept xara under the service code `XARA`.
 
-**hamstack does not download or build xara.** Its original author stopped distributing it and removed the code. A
-maintained fork, NR5P/xara, has no Linux release builds, and its version tags lag its code. So you build it yourself
-and put the `xara` program on your PATH or in `~/.local/bin`; hamstack then finds it, runs it and wires Pat to it:
-
-    sudo apt install rustc cargo libasound2-dev libpulse-dev     # Debian; Rust 1.85 is new enough
-    git clone https://github.com/NR5P/xara && cd xara
-    cargo build --release --locked -p xara --bin xara
-    install -m 0755 target/release/xara ~/.local/bin/xara
+**Installing it.** xara has no release builds, so `hamstack install xara` builds its latest tagged release from
+source (anelson/xara) with your distribution's Rust and cargo, which it installs with the build libraries (ALSA,
+PulseAudio). It needs Rust 1.85 or newer: Debian 13, Ubuntu 25.04 and later, Fedora and Arch have it; Ubuntu 24.04
+does not. cargo downloads xara's Rust libraries from crates.io, the slow part; the build itself took under a minute
+in the test containers. It installs `xara` and `xara-monitor` in `~/.local/bin`. A xara you built yourself and put on
+your PATH works too.
 
     hamstack rig set hf alt xara      # or: hamstack rig set hf modem xara
     hamstack rig switch hf xara
@@ -83,15 +81,20 @@ link ends. It is off by default; turn it on under **Heard on the air** on the Ra
 `hamstack rig set hf xara-monitor on`. It only listens, while xara goes on being the rig's modem. What it hears shows
 on that page; it is xara's own `--monitor` output, read from its log and cleaned before it is shown. Winlink messages
 are compressed, so they show as a size, not their text. A busy channel it does not decode (another mode, or a VARA
-signal too weak) shows only as BUSY on xara's screen. NR5P's fork also has `xara-monitor`, a separate listen-only
-program with a web page of its own; its authors say it probably will not run on a Pi, and hamstack does not run it.
+signal too weak) shows only as BUSY on xara's screen. The `--monitor` option is in the NR5P fork's xara; anelson's,
+the one hamstack builds, has a separate listen-only program, `xara-monitor`, instead, which hamstack installs but does
+not run yet. With a xara that lacks `--monitor`, hamstack leaves the setting off and says so in the log.
 
 **Faster speeds.** xara can use the speeds of a registered copy of VARA, which its authors say are for someone who
-holds a VARA licence. hamstack passes `--registered` only when the owner turns it on for the rig:
-`hamstack rig set hf xara-registered on` (from the dashboard it needs the dashboard password again). NR5P's build
-includes the feature by default; it does nothing until turned on.
+holds a VARA licence. It takes two things, both off by default and both Expert settings: a xara built with the
+feature (`hamstack install xara --registered`, the checkbox in the dashboard's install dialog, or "xara: build with
+registered speeds" in Settings; updates build the same kind), and the rig's switch, which makes hamstack pass
+`--registered`: `hamstack rig set hf xara-registered on` (from the dashboard both need Expert mode and the dashboard password again). A plain build
+refuses `--registered` ("not built with registered features").
 
-Tested: the command line, the unit and the screen relay, in unit tests; switching, in incus with a stand-in xara.
+Tested: the command line, the unit and the screen relay, in unit tests; switching, in incus with a stand-in xara;
+`hamstack install xara` (v0.1.3) on Debian 13 (with `--registered`), Fedora and Arch in incus, 2026-12-02: both
+programs built and installed, `xara --version` ran. Not run there on a radio or a sound card.
 On a Raspberry Pi 5 with a Yaesu FT-DX10, NR5P's xara built in under two minutes, ran on the shared sound card, and
 called a VARA gateway on 20 m, keying and unkeying cleanly (the gateway did not answer). No connection yet.
 
@@ -247,10 +250,51 @@ every network interface (checked with ardopcf 1.0.4.1.3 in an incus container). 
   login, refusing other sites. The connection closes when the login ends.
 
 Its port is the one after ardopcf's data port (ARQ port + 2, or + 6 on a rig that also has a VARA-style modem).
+
+### Demo mode: a simulated radio
+
+To try modems without a radio, demo mode adds two rigs on hamlib's dummy radio (it answers frequency, mode and PTT,
+and transmits nothing), wired to each other through the kernel's ALSA loopback sound card: what one plays, the other
+hears. They are two stations on one simulated band.
+
+```sh
+hamstack demo on --modem xara      # or ardopcf, data2g, direwolf, mercury: one must be chosen
+hamstack demo                      # is it on, and with which modem
+hamstack demo off                  # the rigs removed, and what demo mode did to the system undone
+```
+
+In the dashboard it is in Settings, Expert (Expert mode on): choose the modem and **Turn on**. It needs a station
+(the modems identify with its callsign). It shows its plan and asks first, because it loads a kernel module
+(`snd-aloop`, with one substream per end so each end has exactly one partner) and writes
+`/etc/modules-load.d/hamstack-demo.conf` and `/etc/modprobe.d/hamstack-demo.conf` so the card is there after a
+reboot. Turning it off removes those, and unloads the module only if demo mode loaded it. A container cannot load
+kernel modules, and a system install's service account may not: demo mode says so and changes nothing. The "No
+radio" profile has no sound card at all, so the sound-card modems stop at once on it and point here.
+
+The rigs are `sim-a` (the loopback card's first end) and `sim-b` (the other); switch their modem like any rig's. On
+the loopback card hamstack gives xara a 200 ms TX queue instead of its 40 ms default, which ran dry about ten times a
+second in a VM. Tested in the Pop!_OS VM (scenario `hfpair`): demo mode on and off, and xara to xara, Mercury to
+Mercury and ardopcf to ardopcf, one rig connecting and sending a line and the other receiving it; Direwolf to Direwolf
+(scenario `simradio`). Only on the Pop!_OS VM's kernel so far; Pat through such a link is not tested yet.
+
+### Mercury's screen: Mercury UI
+
+Mercury's UI port is a WebSocket for its own desktop program, not a web page. hamstack builds that program
+(`hamstack install mercury-ui`, or Updates, Programs; it needs Mercury and adds it) without the modem inside, and
+runs it in the browser like the other desktop programs: **Open Mercury UI** on the Radios page, or Apps. In it,
+Remote is preselected at 127.0.0.1 port 10000: press **Connect**. A second Mercury rig uses its own UI port
+(10000 plus the rig's number; the Services list says which).
+
+Mercury's UI port has no password, can make Mercury transmit, and listens on every interface. So, with Mercury UI
+installed, Mercury opens it only where hamstack's firewall helper is installed and has approved the port, applying
+the rule that keeps it to this computer each time Mercury starts; otherwise Mercury starts without it and its log
+says why. The exception is the Expert setting "Mercury's UI port on the network" (`hamstack config set ui on`): it
+opens the port to the whole network, with no firewall check, for mercury-qt on another computer. The rule stays in
+place while the helper has approved the port, even after Mercury UI is removed. Tested in incus containers; not yet with a radio.
 The proxy is tested against a stand-in for ardopcf's page. The real page has been seen to start and serve its
 script; it has not been watched on a real radio.
 
-`setup winlink` creates the first rig for you. Systemd units are templates (`hamstack-rigctld@hf`,
+`setup` creates the first rig for you. Systemd units are templates (`hamstack-rigctld@hf`,
 `hamstack-mercury@hf`) so adding a rig never needs new unit files, and they hold no device paths: each
 runs `hamstack run`, which finds the radio's serial port and sound card when the service starts, using the
 USB identity (vendor, product, serial number) saved with the rig. A radio on another USB port, or moved to

@@ -2,7 +2,11 @@
 <div id="radio-tabs" class="actions" style="justify-content:flex-start;margin-bottom:10px"></div>
 <h2 class="page-title" id="radio-title">Radio</h2>
 <p class="muted" id="radio-model"></p>
-<script>window.RIG_ONLY = new URLSearchParams(location.search).get("rig") || "";</script>
+<script>window.RIG_ONLY = new URLSearchParams(location.search).get("rig") || "";
+// Data2G's locked page links here with ?set=data2g-password: the password dialog opens once, by itself.
+let autoSetPassword = new URLSearchParams(location.search).get("set") === "data2g-password";
+function autoOpen(btn, unset) { if (autoSetPassword && unset) { autoSetPassword = false; setTimeout(() => btn.click(), 0); } return btn; }
+</script>
 {{template "rig"}}
 <details class="sec" open data-key="radio-modems"><summary><h2>Modems</h2></summary>
   <p class="muted">The programs that turn the radio's audio into data. A radio runs one at a time: each needs the radio's transmitter, and Pat reaches each through its own port.</p>
@@ -106,13 +110,13 @@ function drawModems(p) {
       }
       acts.append(el("button", {textContent: "Log", onclick: () => showLogs(m.unit)}));
     }
-    if (m.kind === "data2g") acts.append(el("button", {textContent: m.password === "set" ? "Change page password…" : "Set page password…",
+    if (m.kind === "data2g") acts.append(autoOpen(el("button", {textContent: m.password === "set" ? "Change page password…" : "Set page password…",
       title: m.password === "set" ? "Data2G's web page has a password" : "Data2G's web page stays locked until it has a password", onclick: async e => {
       const pw = await askNewPassword("Data2G's page password", "Data2G asks for it when its page opens (its page can change Data2G's settings and key the radio). At least 8 characters.");
       if (!pw) return;
       try { const msg = await withFeedback(e.currentTarget, "Setting Data2G's password", () => manage("data2g.password", p.id, "", "", true, pw)); if (msg) toast(msg); } catch (err) { /* shown */ }
       load();
-    }}));
+    }}), m.password !== "set"));
     if (m.screenOff && m.kind === "xara") acts.append(el("button", {textContent: "Turn on screen…", title: "xara's own page: waterfall, link state, levels (view only)", onclick: async e => {
       if (!await askConfirm("Turn on xara's screen for " + p.name + "?\n\nIt shows xara's waterfall, link state and levels. It is view only: nothing on it can make the radio transmit or change xara's settings. It listens on this computer only and is shown here, behind the dashboard login. xara restarts to turn it on, so a connection through it ends.", "Turn on")) return;
       await doManage(e.currentTarget, "Turning on xara's screen", "rig.set", p.id, "xara-gui", "on", true);
@@ -141,11 +145,30 @@ function paintLevel(meter, j) {
       el("div", {title: "target", style: "position:absolute;top:-3px;left:" + tgt + "%;width:2px;height:18px;background:var(--fg)"})),
     el("p", {className: j.good ? "good" : "warn", textContent: "Receive " + j.rms.toFixed(1) + " dBFS (peaks " + j.peak.toFixed(1) + "), target about " + j.target + ": " + j.advice}));
 }
+const soundPick = {}; // a sound card chosen but not saved yet, by rig
 function drawSound(p) {
   const s = p.sound, box = $("sound"); box.replaceChildren();
   box.append(...[el("p", {}, el("b", {textContent: "Sound card: "}), document.createTextNode(s.card || "none found")),
     s.device ? el("p", {className: "muted", textContent: "Modems open: " + s.device}) : null,
     s.note ? el("p", {className: "warn", textContent: s.note}) : null].filter(Boolean));
+  // Choosing the card, here where it is shown. The choice survives the page's refreshes until it is saved.
+  if ((s.choices || []).length) {
+    const pick = el("select", {"aria-label": "The radio's sound card", onchange: e => { soundPick[p.id] = e.target.value; }});
+    pick.append(el("option", {value: "", textContent: "Find it by itself"}));
+    for (const c of s.choices) pick.append(el("option", {value: c.id, textContent: c.label + (c.label !== c.id ? " (" + c.id + ")" : "") + (c.id === s.card ? " (in use)" : "")}));
+    pick.value = soundPick[p.id] ?? (s.choices.some(c => c.id === s.card) ? s.card : "");
+    box.append(el("div", {className: "actions", style: "justify-content:flex-start;align-items:center"},
+      el("label", {textContent: "The radio's sound card: "}), pick,
+      el("button", {textContent: "Use this card", onclick: async e => {
+        const want = pick.value || "auto";
+        await doManage(e.currentTarget, "Saving the radio's sound card", "rig.set", p.id, "audio", want, true);
+        delete soundPick[p.id];
+        const m = p.modems.find(m => m.running);
+        if (m && await askConfirm("Restart " + m.kind + " now so it uses this card? A connection through it ends.", "Restart")) svc(m.unit, "restart", "Restarting " + m.unit);
+      }})));
+  } else if (!s.card) {
+    box.append(el("p", {className: "muted", textContent: "This computer has no sound card that hamstack can see: plug in the radio's audio interface (a radio with USB audio shows up when it is on)."}));
+  }
   if (!s.card) return;
   const acts = el("div", {className: "actions", style: "justify-content:flex-start"});
   acts.append(el("button", {textContent: s.shared ? "Turn off shared listening" : "Turn on shared listening",
@@ -172,6 +195,7 @@ function drawSound(p) {
 }
 function drawPat(p) {
   const box = $("pat"); box.replaceChildren();
+  box.closest("details").hidden = !!p.pat.off;
   if (p.pat.note) { box.append(el("p", {className: "muted", textContent: p.pat.note})); return; }
   const ch = p.pat.changes || [];
   box.append(el("p", {}, el("b", {textContent: "Station " + p.pat.station + ": "}),

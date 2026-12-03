@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -221,6 +222,9 @@ func setRigField(r *config.Rig, key, value string) error {
 		}
 		r.Profile, r.NoCAT = value, !prof.HasCAT()
 	case "modem":
+		if err := r.PipeAudioFor(strings.ToLower(value)); err != nil {
+			return err
+		}
 		switch strings.ToLower(value) {
 		case "none", "":
 			r.Modem = ""
@@ -323,8 +327,20 @@ func setRigField(r *config.Rig, key, value string) error {
 	case "audio":
 		if value == "auto" || value == "" {
 			r.Audio, r.AudioUSB = "", ""
+		} else if strings.HasPrefix(value, "pipe:") && (r.Modem != config.Data2G || !pipeAudio.MatchString(value)) {
+			return fmt.Errorf("pipe audio (pipe:IN,OUT, two named pipes, for tests) is for a Data2G rig only, with two paths: %q", value)
+		} else if !strings.HasPrefix(value, "pipe:") && !alsaName.MatchString(value) {
+			return fmt.Errorf("%q is not a sound card: give its name from hamstack audio (USB, CODEC), or an ALSA device such as plughw:CARD=Loopback,DEV=1", value)
 		} else {
 			r.Audio, r.AudioUSB = value, ""
+			// A USB card is followed by its identity too: card ids are handed out in plug-in order and can swap.
+			if snap, err := scanDevices(); err == nil {
+				for _, c := range snap.Sounds {
+					if strings.EqualFold(c.ID, value) {
+						r.Audio, r.AudioUSB = c.ID, c.USBID()
+					}
+				}
+			}
 		}
 	default:
 		return fmt.Errorf("unknown key %q (name, profile, modem, alt, ardop-gui, xara-gui, xara-registered, xara-monitor, radio-profile, radio-auto-tx, shared-audio, bands, baud, cat, audio)", key)
@@ -790,3 +806,9 @@ func onOffValue(v string) (bool, error) {
 	}
 	return false, fmt.Errorf("%q is not on or off", v)
 }
+
+// alsaName is a card id or an ALSA device name; it is written into modem configs, so nothing else gets in.
+var alsaName = regexp.MustCompile(`^[A-Za-z0-9_.,:=-]{1,64}$`)
+
+// pipeAudio is Data2G's two named pipes, capture then playback: pipe:/run/user/1000/a.in,/run/user/1000/a.out.
+var pipeAudio = regexp.MustCompile(`^pipe:/[A-Za-z0-9_./-]{1,200},/[A-Za-z0-9_./-]{1,200}$`)

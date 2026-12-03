@@ -36,6 +36,12 @@ type ModemPage struct {
 	// Pat is Pat's page, whose requests are told apart (patNeed): reading and writing mail, connecting, and Pat's own
 	// settings, which hold the Winlink password.
 	Pat bool
+	// Locked, when set, says the page cannot be used yet: Data2G shows nothing until it has a password, and its own
+	// locked page names commands a hamstack install does not have (data2g-web, data2g-gui). The relay shows a page of
+	// its own instead, leading to where the password is set.
+	Locked func() bool
+	// SetURL is where Locked's page sends people: a path on the dashboard.
+	SetURL string
 }
 
 // ModemPages is implemented by a backend whose modems have pages to serve this way.
@@ -93,6 +99,23 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>%s</title>"+
 				"<p>%s's page is shown to the hamstack dashboard's logins only. <a href=\"%s\">Log in to the dashboard</a>, then come back to this page.</p>",
 				html.EscapeString(p.Title), html.EscapeString(p.Title), html.EscapeString(dash))
+			return
+		}
+		if p.Locked != nil && !isUpgrade(r) && p.Locked() {
+			host, _, err := net.SplitHostPort(r.Host)
+			if err != nil {
+				host = r.Host
+			}
+			set := "https://" + net.JoinHostPort(host, dashPort) + p.SetURL
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><meta http-equiv=refresh content=5><title>%[1]s</title>"+
+				"<body style=\"font-family:system-ui,sans-serif;max-width:40em;margin:3em auto;padding:0 1em;line-height:1.5\">"+
+				"<h1>%[1]s needs a page password</h1><p>Its page stays locked until it has one: the page can change its settings and key the radio.</p>"+
+				"<p><a href=\"%[2]s\" style=\"display:inline-block;padding:.6em 1em;background:#2f6fde;color:#fff;border-radius:6px;text-decoration:none\">Set the password in the dashboard</a></p>"+
+				"<p style=\"color:#666\">This page opens by itself once the password is set. (In a terminal: <code>hamstack data2g password</code>.)</p>",
+				html.EscapeString(p.Title), html.EscapeString(set))
 			return
 		}
 		profiles := p.Profiles
@@ -189,8 +212,13 @@ func (s *Server) pageRelays(ctx context.Context, host, dashPort string, tlsCfg *
 			}
 			running[k] = srv
 			s.opt.Logf("dashboard: %s's page on https://%s", p.Title, srv.Addr)
+			if alsoLoopback(host) { // and on localhost, as the dashboard is
+				if lo, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p.Port))); err == nil {
+					go func() { _ = srv.ServeTLS(redirectPlainHTTP(lo), "", "") }()
+				}
+			}
 			go func() {
-				if err := srv.ServeTLS(l, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				if err := srv.ServeTLS(redirectPlainHTTP(l), "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 					s.opt.Logf("dashboard: %s's page: %v", p.Title, err)
 				}
 			}()

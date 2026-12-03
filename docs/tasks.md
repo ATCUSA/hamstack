@@ -18,7 +18,9 @@
 Kept up to date as we go: what is not working right, what needs verifying, what to improve, and what is planned. Newest
 decisions at the top of each section. Mark done with a date; do not delete history.
 
-## Release of the current version (v0.3.2 tagged and released 2026-12-01 from main at 8722cae: the token-after-limit fix, Pat's settings admin-only, two-path first run, Ragtime, grants and audit log in the dashboard, compose grants, status screen, system install)
+## Release of the current version (v0.3.3 tagged and released 2026-12-02 from main at fb3ea01: Winlink no longer blocks the rest of hamstack, setup --system --move, Ragtime's source build)
+
+Earlier: v0.3.2 tagged and released 2026-12-01 from main at 8722cae: the token-after-limit fix, Pat's settings admin-only, two-path first run, Ragtime, grants and audit log in the dashboard, compose grants, status screen, system install)
 
 Earlier: v0.3.1 tagged and released 2026-12-01 from main at 34b1027: self-update fix, Debian-derivative and Arch install fixes, app folders, dashboard accounts with two-factor, grants, radio locks and the audit log; the `batch` branch holds what comes next)
 
@@ -66,6 +68,78 @@ Recommendation: option 1 with JWM or IceWM (small, has a task list). Needs the c
 Open: window sizes (Wide Graph on the same screen vs bigger virtual display), closing windows, noVNC scaling.
 
 ## Planned
+- [ ] **hamstack is for any open-source ham radio setup, not a Mercury and Pat installer (owner, 2026-12-02).** The
+  point: an easy app to install and manage a station, at the radio or headless, for open-source modes and projects,
+  with current builds rather than stale distribution packages. Winlink is one thing people do with it, not the default.
+  - [x] Show only what was chosen (2026-12-02): Pat's panels and checks (and "Pat HF modem") only when Winlink is set up. "Set up"
+    means Pat is on: setup without Winlink already turns it off, and adding a station (which writes a Pat config)
+    counts as choosing it.
+  - [x] Neutral names: `hamstack setup` (setup winlink kept as another name for it); README and site tagline (2026-12-02).
+  - [x] First run by activity (2026-12-02; terminal tested in incus, the dashboard's job and API with a real login in
+    incus; the dialog itself not yet clicked through in a browser): radio, then what you want to do (FT8 and weak signal, JS8, fldigi modes, Winlink,
+    packet and APRS, rig control for other programs), then programs; Winlink asks which modem, listed neutrally,
+    none preselected. In the terminal and the dashboard alike.
+  - [x] Fresh or stale (2026-12-02): when a program not yet installed is chosen and the distribution's package is
+    older than upstream's release, `hamstack install` and setup's Programs step ask which (the source build is the
+    suggestion; Enter takes it; unattended keeps the package); the dashboard's install plan starts with a "Versions:"
+    line (distribution, upstream, built from source) and points to Build from source when the package is older.
+    hamlib and Direwolf keep setup's own offer. Fedora's version comes from `dnf repoquery`. Tested: the terminal on
+    Fedora in incus (xastir 2.2.0 against 2.2.4), the dashboard plan through the API on Debian (WSJT-X 2.7.0 against
+    3.0.1); unit test for the choice.
+- [x] **Mercury UI in the dashboard (owner, 2026-12-02).** Mercury's UI port is not a web page, so its screen is
+  Mercury's own desktop program (`gui_interface/fyne-ui` in Rhizomatica/mercury), built without the modem inside, as
+  a browser app (`hamstack-vnc@mercury-ui`, Open on the overview while it runs). `hamstack install mercury-ui`
+  needs Mercury (added to the plan, and said); Mercury suggests it. It builds with Go (a new `go` build kind;
+  GOTOOLCHAIN=auto fetches the Go release it asks for when the distribution's is older). With it installed, Mercury
+  opens its UI port when it starts, only while the firewall helper holds that port to this computer (the same rule
+  as ardopcf's screen; the port is left out of the firewall policy until the helper has approved it). In Mercury UI,
+  Remote mode is preselected at 127.0.0.1 port 10000 (the first rig's); press Connect. Tested in incus: built on
+  Debian, Fedora and Arch, Mercury's UI port opened and held to this computer by the firewall, the program running on
+  its VNC display, Mercury's WebSocket answering on /websocket. Not yet: the Connect click and its screen with a
+  real radio.
+- [x] **http:// to https:// (owner, 2026-12-02).**
+  - [x] Plain HTTP on the dashboard's port and the page relays' ports gets a 308 redirect to the same address over
+    HTTPS (the first byte tells them apart: a TLS handshake starts with 0x16). Port 80 is redirected too when the
+    dashboard is on 443 and port 80 is free and open to user services; otherwise the log says why, once.
+  - [x] Decided (owner, 2026-12-02): yes. With the dashboard on 443, `web on` lowers the kernel's unprivileged-port
+    limit to 80, not 443, so http://HOST/ is sent on to https:// too; it opens ports 80 to 442 to every local account
+    (README says so). Scenario `relay`: Debian and Fedora 32/32.
+- [ ] **Logs and a support report (owner, 2026-12-02).**
+  - [x] `hamstack report [--since] [--until] [--lines] [FILE]` and the dashboard's Settings, **Support** (admins): a
+    form in the bug template's layout (what happened, expected, steps, comments) and a time range, giving one zip:
+    issue.md, summary.txt (version, distro, rigs, stations, devices, changed settings, doctor, versions, service
+    states), logs/ per service, config/ (hamstack's config, per-rig files, its units, the Pat settings it manages).
+    Callsigns, grids, the account, home directory and computer name are replaced, secret settings' values removed,
+    private keys cut out; Pat's config file is never read. The browser sends its times in UTC (the radio computer may
+    be elsewhere). Checked in the Pop!_OS VM from the command line and in a browser.
+  - [ ] Later: "Open a GitHub issue" from Support (the owner's idea): the form's text prefilled in a new issue, the zip
+    attached by the person (GitHub takes no attachment through a link).
+  - [ ] `hamstack logs` with no service: every service merged in time order, `-f`, `--since`, warnings only.
+  - [ ] A Logs page in the dashboard: the same, live, filtered by service and severity.
+  - [ ] Debug mode: each program's own detailed logging, per radio or service, under Advanced, off by default and
+    turning itself off after a while (detailed rig-control logs fill the journal). Each program's flag to be checked.
+  - [ ] The report lists the log files of programs shown in the browser (fldigi, WSJT-X keep their own).
+- [ ] **A simulated radio for testing modems without one (owner, 2026-12-02).** Rig control is covered: hamlib's dummy
+  rig answers frequency, mode and PTT. Audio: the kernel's ALSA loopback (`snd-aloop`), one rig on each end.
+  - [x] A rig's sound card can be an ALSA device by name (`hamstack rig set a audio plughw:CARD=Loopback,DEV=1`), and
+    shared listening shares that device (it always took device 0). Scenario `simradio` (the VM): Direwolf to Direwolf
+    both ways, 7/7.
+  - [x] Data2G to Data2G, through two named pipes instead of a sound card (Data2G's `--audio-io`; `rig set RIG audio
+    pipe:IN,OUT`, Data2G rigs only): b listens, a connects and sends a line, b receives it. Scenario `data2gpair`:
+    7/7 in the Pop!_OS VM, Debian and Fedora (no kernel module needed).
+  - [x] xara to xara, Mercury to Mercury and ardopcf to ardopcf over the loopback card (2026-12-02): b listens, a
+    connects and sends a line, b receives it. Scenario `hfpair`, 7/7 in the Pop!_OS VM (xara at 175 bps, Mercury at
+    3703, ardopcf at 2000 Hz bandwidth). On the loopback card xara gets a 200 ms TX queue (its 40 ms default ran dry).
+  - [x] Demo mode (owner, 2026-12-02): `hamstack demo on --modem M|off|status` and Settings, Expert in the dashboard
+    (turning it on kept for Expert mode, by action; off always allowed). Rigs sim-a and sim-b on the built-in
+    `simradio` profile, on the loopback card's two ends; the module and its two /etc files go in the ledger, so
+    `demo off` and `hamstack uninstall` undo only what demo mode did. Refused, with nothing changed, without a modem
+    choice, a station, in a container, on a system install, or with the rigs already there. Scenario `hfpair` uses it:
+    14/14 in the Pop!_OS VM, the refusal 2/2 in Debian; the dashboard's API checked in Debian (Expert gate, plan,
+    refusal). The card itself not clicked in a browser; only the Pop!_OS VM's kernel.
+  - [ ] Pat connecting through them (two Pats, or Pat and a modem in listen mode).
+  - [ ] A "Simulated radio" profile and a dashboard way to set up the pair, for trying modems at home.
+  - [ ] Noise and fading on the path, for tests closer to a real band.
 - [x] **Winlink must not block the rest of hamstack (owner, 2026-12-01; built the same day).** Winlink stays the
   default path in the setup menu, but nothing needs it. Found on Pop!_OS 26.04: the dashboard first run stopped at
   "no station", then "not installed: pat", then "units aren't installed", each a manual step. Now:
@@ -119,7 +193,16 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - **Start at login with two radio programs** (or one and the modem): they would fight over the radio; warn when a second one is set to start.
   - Smaller: the false "restart needed" marker for pat and rigctld; "Update hamstack" offered when up to date; Updates and Settings blank while loading; the Radios page lacks the station line and notices.
 - [ ] **Terminals in the dashboard** (owner asked 2026-11-26, future): two kinds, each with its own warning. (1) A hamstack terminal: a terminal window in the browser that runs only the hamstack command line and its terminal interface (no shell), so the station can be run remotely from the web; normal Settings, with a warning that whoever is logged in to the dashboard can change the station and make it transmit. (2) A full terminal session (a shell as this computer's user) in Expert mode only, with a stronger warning (full control of the computer), asking for the dashboard password again. Today there is one opt-in "Interactive CLI / TUI console" in Remote access (Expert) that gives a full shell; it becomes (2), and (1) is new.
-- [ ] **xara** (owner asked 2026-11-25; decided: hamstack runs a xara the person installs, names NR5P/xara as where to get it, and does not download or build it, because the original author withdrew it and the fork has no Linux release or current tags). Built: modem kind, unit, Pat wiring, docs; NR5P main built on the Pi. Next: switch the FT-DX10 to it and try a VARA gateway (owner transmits); `hamstack install xara` with a cargo build type once the fork tags releases; offer Pat's gateway list filtered by service code (`XARA`, `MERCURY`, `DATA2G`) so people see gateways their modem can reach. Screen (view-only, relayed) and `xara-registered` built. Also: refuse a modem switch while Pat is connecting (a switch to xara cut a Pat attempt through Mercury on the Pi; the PTT check alone missed it, and Pat has no clear "connecting" status to read yet).
+- [ ] **Review follow-ups (PR #14, CodeRabbit, 2026-12-02), test design, not bugs:** pass system access in as a parameter
+  so tests can fake it: the support report's collection (files, commands), xara's `--help` probe, the Radios page's
+  sound card list, the remote desktop's user-manager lookup. The fixed findings are in the commit "Review fixes".
+- [ ] **xara-monitor** (on hold, owner 2026-12-02, until xara has it again as a feature): anelson's xara ships its
+  monitor as a separate program, xara-monitor, which hamstack installs but does not run; the monitor setting starts
+  xara without --monitor and says so.
+- [x] Small fixes (2026-12-02): setup's closing line gives Pat's address through the dashboard when the dashboard
+  serves it; Pat on or off is no longer a setting with a "default" (it is setup's choice, and going back to the
+  default turned Pat on for a station without Winlink), so the full reset leaves it alone.
+- [ ] **xara** (owner asked 2026-11-25; decided then that hamstack would not build it, because the original author withdrew it and NR5P's fork had no Linux release or current tags. Changed 2026-12-02, owner: build it from https://github.com/anelson/xara, which tags releases). Built: modem kind, unit, Pat wiring, docs, screen (view-only, relayed), `xara-registered`; `hamstack install xara` builds the latest tag with cargo (Debian, Fedora, Arch in incus); the registered build (Expert, off by default: `install xara --registered`, a checkbox in the dashboard's install dialog, a Settings toggle) adds `--features registered`. anelson's xara has no `--monitor`: hamstack turns the monitor setting off with it. Next: run `xara-monitor` as a companion; switch the FT-DX10 to it and try a VARA gateway (owner transmits); offer Pat's gateway list filtered by service code (`XARA`, `MERCURY`, `DATA2G`). Also: refuse a modem switch while Pat is connecting (done).
 - [ ] **One page per radio** (owner asked 2026-11-25; step 1 built and seen on the Pi): `/radios` with Radio, Modems, Sound (shared listening, receive-level check), Pat and Ports.
   - Next:
     - (a) A "Radio setup" section: read checks over rigctld from openRMS-Rigs profiles (`~/Projects/openRMS/openRMS-Spec/rigs`, local API :8790, `/dump.json` to bundle), with Fix for the steps a profile allows.

@@ -171,6 +171,22 @@ func linkBin(target, link string) error {
 	return os.Symlink(target, link)
 }
 
+// writeLauncher puts a small script at link that runs target by its own path. An AppImage's AppRun finds its files
+// next to the path it was started by: through a symlink in ~/.local/bin it looked for them there and stopped
+// (Ragtime: "apprun-hooks/linuxdeploy-plugin-gtk.sh: No such file or directory").
+func writeLauncher(target, link string) error {
+	if strings.ContainsAny(target, "'\n") {
+		return fmt.Errorf("%s: a path hamstack will not put in a launcher script", target)
+	}
+	if err := linkBin(target, link); err != nil { // the same checks and replacement as a link
+		return err
+	}
+	if err := os.Remove(link); err != nil {
+		return err
+	}
+	return os.WriteFile(link, []byte("#!/bin/sh\n# hamstack launcher: runs the program by its own path\nexec '"+target+"' \"$@\"\n"), 0o755)
+}
+
 // priv prefixes a command with sudo when not root.
 func (e Env) priv(cmd ...string) ([]string, error) {
 	if e.Root {

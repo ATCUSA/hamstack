@@ -483,7 +483,7 @@ func TestSwitchingModemsChangesTheRigAndStartsTheNewOne(t *testing.T) {
 	if err := config.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := switchRigModem("ftdx10", config.Xara); err == nil || !strings.Contains(err.Error(), "keeps mercury") || !strings.Contains(err.Error(), "NR5P/xara") {
+	if _, err := switchRigModem("ftdx10", config.Xara); err == nil || !strings.Contains(err.Error(), "keeps mercury") || !strings.Contains(err.Error(), "hamstack install xara") {
 		t.Fatalf("switching to a modem that is not installed: %v", err)
 	}
 	if c := loadCfg(); func() bool { g, _ := c.RigByID("ftdx10"); return g.Modem != config.Mercury }() || len(started) > 0 {

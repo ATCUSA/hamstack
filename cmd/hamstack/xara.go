@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -13,11 +14,11 @@ import (
 	"github.com/ATCUSA/hamstack/internal/versions"
 )
 
-// xara is a VARA-compatible HF and FM modem for Linux (MIT licence). Its original author stopped distributing it;
-// a maintained fork is github.com/NR5P/xara. hamstack runs the xara it finds (on PATH or in ~/.local/bin) and does not
-// download or build it.
-const xaraWhere = "xara is not installed. hamstack does not download it: build it from the maintained fork, " +
-	"https://github.com/NR5P/xara (cargo build --release -p xara), and put the xara program on your PATH or in ~/.local/bin"
+// xara is a VARA-compatible HF and FM modem for Linux (MIT licence), from github.com/anelson/xara. No distribution
+// packages it and its releases are source only: hamstack install xara builds it with the distribution's own Rust.
+// A xara built some other way (on PATH or in ~/.local/bin) is used just the same.
+const xaraWhere = "xara is not installed: run hamstack install xara (it builds xara from https://github.com/anelson/xara " +
+	"with your distribution's Rust, 1.85 or newer)"
 
 // xaraArgv is the command line of one rig's xara. It keys the radio through this rig's rigctld, listens for Pat on
 // localhost only, and starts at 2300 Hz, which Pat's VARA connection changes with BW500 or BW2300 as it wants. KISS
@@ -35,6 +36,11 @@ func xaraArgv(rig config.Rig, callsign, in, out string) []string {
 		"--radio", "--ptt", "rigctld:127.0.0.1:"+strconv.Itoa(rig.RigPort),
 		"--addr", "127.0.0.1", "--port", strconv.Itoa(command),
 		"--kiss-port", "off")
+	if strings.Contains(out, "CARD=Loopback") {
+		// The kernel's loopback card (a simulated radio): at xara's 40 ms default its playback ran dry about ten
+		// times a second in the Pop!_OS VM; 200 ms gave none. A real sound card keeps xara's default.
+		argv = append(argv, "--tx-buffer-ms", "200")
+	}
 	if rig.XaraScreenOn() {
 		// localhost (xara's default address) and view-only (no --ui-control): the dashboard shows it behind its login.
 		argv = append(argv, "--ui-port", strconv.Itoa(config.XaraGUIPort(rig)))
@@ -58,8 +64,22 @@ func runXara(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	if st.Callsign == "" {
 		return fmt.Errorf("xara needs your callsign: set up a station first (hamstack station add)")
 	}
+	if rig.XaraMonitorOn() {
+		// Not every xara has --monitor: anelson's ships the monitor as its own program, xara-monitor, and a xara
+		// given an option it does not know does not start. The modem matters more than the monitor.
+		if help, _ := exec.Command(path, "--help").CombinedOutput(); !strings.Contains(string(help), "--monitor") {
+			fmt.Fprintf(os.Stderr, "hamstack: rig %s: this xara has no --monitor (its monitor is the separate xara-monitor, which hamstack does not run yet): starting it without\n", rig.ID)
+			rig.XaraMonitor = config.Set(false)
+		}
+	}
 	snap, _ := scanDevices()
 	in, out := modemAudio(rig, prof, snap)
+	if in == "" && prof.Audio.Null {
+		// ALSA's null device would do, but it has no clock: the modem reads silence as fast as it can (xara used a
+		// whole processor in the Pop!_OS VM). Exit as a missing radio, so systemd does not restart it in a loop.
+		fmt.Fprintf(os.Stderr, "hamstack: rig %s is the \"No radio\" profile, which has no sound card, and xara needs one: choose the radio (hamstack rig set %s profile ID), or, to try it with no radio, demo mode (hamstack demo on --modem MODEM)\n", rig.ID, rig.ID)
+		os.Exit(exitRadioMissing)
+	}
 	if in == "" {
 		return fmt.Errorf("rig %s has no sound card for xara: set the radio's sound card (hamstack rig set %s audio CARD)", rig.ID, rig.ID)
 	}

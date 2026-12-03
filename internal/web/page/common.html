@@ -51,7 +51,7 @@ function askConfirm(text, ok, safe) {
     const yes = el("button", {type: "button", textContent: ok || "Continue", className: "primary", onclick: () => done(true)});
     const dlg = el("dialog", {role: "alertdialog", style: "background:var(--card);color:var(--fg);border:1px solid var(--line, #888);border-radius:12px;padding:18px;max-width:34em"},
       el("div", {style: "display:grid;gap:14px"},
-        el("div", {textContent: String(text), style: "white-space:pre-wrap;overflow-wrap:anywhere"}),
+        el("div", {textContent: String(text), style: "white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto"}), // a long plan scrolls: every command is shown
         el("div", {style: "display:flex;gap:8px;justify-content:flex-end"}, cancel, yes)));
     dlg.addEventListener("cancel", e => { e.preventDefault(); done(false); });
     document.body.append(dlg);

@@ -135,6 +135,14 @@ type RadioSound struct {
 	Device string `json:"device"` // what the modems open
 	Shared bool   `json:"shared"` // shared listening is on
 	Note   string `json:"note,omitempty"`
+	// Choices are the sound cards on this computer, for choosing the radio's.
+	Choices []SoundChoice `json:"choices,omitempty"`
+}
+
+// SoundChoice is a sound card: its ALSA id (what is saved) and the name people know it by.
+type SoundChoice struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }
 
 // RadioPat is how Pat's config stands against this radio.
@@ -142,6 +150,7 @@ type RadioPat struct {
 	Station string      `json:"station,omitempty"`
 	Changes []AppChange `json:"changes,omitempty"` // what the recommended setup would change
 	Note    string      `json:"note,omitempty"`
+	Off     bool        `json:"off,omitempty"` // Winlink is not set up: the page leaves Pat out
 }
 
 // RadioPort is one of the rig's network ports.

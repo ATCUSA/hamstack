@@ -16,7 +16,7 @@ func TestPagesRenderWithNavigation(t *testing.T) {
 		"/apps":     {`id="apps"`, `id="installed"`, `id="remote-checks"`},
 		"/services": {`id="services"`},
 		"/updates":  {`id="manage-nav"`, `"Updates,Programs,System,Maintenance"`},
-		"/settings": {`id="manage-nav"`, `"Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,Accounts,GPS,Doctor"`},
+		"/settings": {`id="manage-nav"`, `"Rigs,Sites,Stations,Apps,Devices,Settings,Network,Remote access,Accounts,GPS,Doctor,Support"`},
 	}
 	for path, needles := range want {
 		r, err := c.Get(ts.URL + path)

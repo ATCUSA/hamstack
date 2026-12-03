@@ -62,3 +62,12 @@ func TestXaraSharesTheVARAPorts(t *testing.T) {
 		t.Error("xara is an HF modem with the VARA interface")
 	}
 }
+
+// On the kernel's loopback card (a simulated radio) xara gets a larger TX queue; a real card keeps its default (above).
+func TestXaraArgvLoopbackBuffer(t *testing.T) {
+	rig := config.Rig{ID: "a", RigPort: 4532, ArqPort: 8300, XaraGUI: config.Set(false), XaraMonitor: config.Set(false)}
+	got := strings.Join(xaraArgv(rig, "K0TEST", "plughw:CARD=Loopback,DEV=0", "plughw:CARD=Loopback,DEV=0"), " ")
+	if !strings.Contains(got, "--tx-buffer-ms 200") {
+		t.Errorf("loopback: %s", got)
+	}
+}

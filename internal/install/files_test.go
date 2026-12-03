@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -178,5 +180,58 @@ func TestExtractTreeRefusesWritingThroughLinkOutside(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
 		t.Errorf("wrote outside: %v", entries)
+	}
+}
+
+// A slow download that keeps arriving finishes however long it takes; one that stops arriving is given up.
+func TestDownloadStopsOnlyWhenNothingArrives(t *testing.T) {
+	oldStall, oldReport := downloadStall, downloadReport
+	downloadStall, downloadReport = 150*time.Millisecond, time.Hour
+	defer func() { downloadStall, downloadReport = oldStall, oldReport }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gap := 50 * time.Millisecond // steady: well inside the stall limit, 10 pieces take 3 times as long as it
+		if r.URL.Path == "/stalls" {
+			gap = time.Second
+		}
+		for i := 0; i < 10; i++ {
+			w.Write([]byte("0123456789"))
+			w.(http.Flusher).Flush()
+			select {
+			case <-time.After(gap):
+			case <-r.Context().Done():
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	if err := Download(context.Background(), srv.URL+"/slow", filepath.Join(dir, "slow"), ""); err != nil {
+		t.Fatalf("a slow but steady download: %v", err)
+	}
+	err := Download(context.Background(), srv.URL+"/stalls", filepath.Join(dir, "stalls"), "")
+	if err == nil || !strings.Contains(err.Error(), "nothing arrived") {
+		t.Fatalf("a stalled download: %v", err)
+	}
+}
+
+// An AppImage's AppRun must run by its own path, not through a link in ~/.local/bin, or it cannot find its files.
+func TestLauncherRunsTheProgramByItsOwnPath(t *testing.T) {
+	dir := t.TempDir()
+	app := filepath.Join(dir, "apps", "ragtime")
+	os.MkdirAll(app, 0o755)
+	target := filepath.Join(app, "AppRun")
+	os.WriteFile(target, []byte("#!/bin/sh\necho \"$(dirname \"$0\") $*\"\n"), 0o755)
+	link := filepath.Join(dir, "bin", "ragtime")
+	os.MkdirAll(filepath.Dir(link), 0o755)
+	os.Symlink(target, link) // what an earlier install left
+	if err := writeLauncher(target, link); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(link, "a b").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != app+" a b" {
+		t.Errorf("got %q, want %q", got, app+" a b")
 	}
 }

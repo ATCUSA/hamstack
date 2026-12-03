@@ -764,6 +764,10 @@ sc_relay() {
   curl -sk -c "$jar" -o /dev/null --data-urlencode "password=relay-test-pass" https://127.0.0.1:8443/login
   eq "logged in, Pat's page comes through" "$(curl -sk -b "$jar" -o /dev/null -w '%{http_code}' https://127.0.0.1:9080/ui)" 200
   expect_out "and it is Pat's" "Pat" curl -sk -b "$jar" https://127.0.0.1:9080/ui
+  # Pat's form windows are sandboxed: their submit carries no login cookie, only the pass made when they opened.
+  local pass; pass=$(curl -sk -b "$jar" -b forminstance=1 -o /dev/null -w '%{redirect_url}' "https://127.0.0.1:9080/api/forms?template=x.txt" | sed -n 's/.*hsform=\([A-Z0-9]*\).*/\1/p')
+  eq "a sandboxed form's submit is refused without a pass" "$(curl -sk -H 'Origin: null' -o /dev/null -w '%{http_code}' -d a=b "https://127.0.0.1:9080/api/form?template=x.txt")" 401
+  eq "with its pass it reaches Pat (which has no such form)" "$(curl -sk -H 'Origin: null' -o /dev/null -w '%{http_code}' -d a=b "https://127.0.0.1:9080/api/form?template=x.txt&hsform=$pass")" 404
   expect_out "the Network list shows both ports" "Winlink web UI \(through the dashboard\) +9080" hamstack network
   eq "the status screen is off unless turned on" "$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/status)" 404
   hamstack config set status-page on >/dev/null 2>&1 || true

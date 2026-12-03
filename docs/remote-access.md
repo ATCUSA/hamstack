@@ -73,7 +73,7 @@ Grants), or from the station computer with `hamstack dashboard access`:
 
 A profile is `rig:ID`, `station:ID`, or `*` for everything. **compose**, for a station only, lets a member read and
 write that station's Winlink mail in Pat's page (and use its forms) without connecting, and takes no radio; it is
-granted the same way (`... grant k0club station:k0test compose`). Pat's own settings page and its settings API hold
+granted the same way (`... grant k0club station:k0test compose`). Pat opens its forms in a window of their own that the browser treats as another site, so the dashboard gives each one a pass, ending with your login, that lets it load the form's files and submit it, and nothing else. A pass lasts no longer than your login; restarting the dashboard drops it (as does opening very many forms), so open the form again if it is refused. Tried in Chromium only: a browser that blocks third-party cookies may not load a form's styles or scripts, and Pat's editor for text-only templates needs its script to submit. Pat's own settings page and its settings API hold
 the station's Winlink password, so they are for admin and owner accounts only, whatever the grants. Only
 connecting (and Pat's "QSY", which tunes the radio) takes the radios' locks; reading mail does not. "Operate" is what can make the radio transmit: rig control
 (frequency, mode, tune), starting and stopping a rig's services, ardopcf's screen, Data2G's page for that rig, and

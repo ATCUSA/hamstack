@@ -13,6 +13,8 @@
 9. Tests use fakes for exec, files and rigctld, and fixtures captured from real systems. Never a real sound card, rigctld or radio in a test.
 10. Secrets never go in URLs, command lines, environment values or logs. Pass a file path; the file is mode 0600.
 ```
+
+**Exception to rule 10 (owner, 2026-12-03): the pass for Pat's form windows is in their address.** Pat serves forms sandboxed, so the dashboard's login cookie does not come with a submit. The pass can only fill in a draft in Pat's compose window (it sends and transmits nothing), ends with the login that made it. Pat receives it when a form window opens (it builds the submit address from it) but not with the submit, whose address Pat logs when it refuses one. A form's own scripts can read it, including those of a reply form in a received message, and the browser's history keeps the form window's address. A single-use pass was considered and not chosen.
 **Audio:** the thin audio monitor was removed from v1; v2 gets rigctlWeb's full one through hamgo on the plan's "move day".
 
 Kept up to date as we go: what is not working right, what needs verifying, what to improve, and what is planned. Newest
@@ -55,6 +57,8 @@ Then: v2 starts as a new sibling project with hamgo staged locally (owner decisi
 ## Not working quite right
 - [x] 2026-11-15: dashboard logins survive a restart (private file, cookies stored hashed, ended by a password change). The first restart onto this build still logs out; verify the one after. Flaky: `TestOnlyOneJobRunsAtATime...` can time out when packages test in parallel.
 - [ ] `hamstack rig list` does not exist (the command to list rigs is under `hamstack rig`; check the help).
+- [ ] (2026-12-02) Doctor's "hamstack enable" and "pat sync" buttons fail from the dashboard: its command runner only knows restart, start and units install (found reading `webmanage.go`).
+- [ ] (2026-12-02) `pat sync` sets Pat's `ardop.rig` only when it is empty, so a stale rig stays, and Doctor does not flag it.
 
 ## Multi-window apps (decided 2026-11-15: IceWM, native defaults)
 Decision: run IceWM (official package on Arch, Debian and Fedora; no config of ours) on each app display, plain `icewm` only (never `icewm-session`, which runs the user's own startup script). Matchbox is no longer installed (it is not in Arch's official repos, so Arch and Fedora had no window manager at all); a machine that already has it keeps working. Built and committed; still to verify on the Pi: install `icewm` (Settings, Remote access), open WSJT-X, check the waterfall window has a frame and a taskbar button, and noVNC scaling.

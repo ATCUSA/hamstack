@@ -141,18 +141,28 @@ type accountKey struct{}
 
 // accountOf is the account of a logged-in request's login.
 func (s *Server) accountOf(r *http.Request) Account {
-	name := OwnerName
 	if c, err := r.Cookie(cookieName); err == nil {
-		s.mu.Lock()
-		if _, live := s.sessions[hashToken(c.Value)]; !live {
-			s.mu.Unlock()
-			return Account{} // the login ended (logout, expiry) since it was checked: no level at all
-		}
-		if w, ok := s.who[hashToken(c.Value)]; ok {
-			name = w.Name
-		}
-		s.mu.Unlock()
+		return s.accountByLogin(hashToken(c.Value))
 	}
+	return s.accountNamed(OwnerName)
+}
+
+// accountByLogin is the account of the login with this hash.
+func (s *Server) accountByLogin(key string) Account {
+	name := OwnerName
+	s.mu.Lock()
+	if _, live := s.sessions[key]; !live {
+		s.mu.Unlock()
+		return Account{} // the login ended (logout, expiry) since it was checked: no level at all
+	}
+	if w, ok := s.who[key]; ok {
+		name = w.Name
+	}
+	s.mu.Unlock()
+	return s.accountNamed(name)
+}
+
+func (s *Server) accountNamed(name string) Account {
 	all, _ := LoadAccounts(s.opt.PasswordFile)
 	for _, a := range all {
 		if a.Name == name {

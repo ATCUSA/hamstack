@@ -134,7 +134,7 @@ func radioModems(cfg config.Config, rig config.Rig) []web.RadioModem {
 func radioPat(cfg config.Config) web.RadioPat {
 	st, ok := cfg.ActiveStation()
 	if !ok || !cfg.PatEnabled() {
-		return web.RadioPat{Note: "Pat is not set up"}
+		return web.RadioPat{Off: true}
 	}
 	p := web.RadioPat{Station: st.Callsign}
 	changes, err := patcfg.Plan(st.PatConfig, patWiring(cfg))

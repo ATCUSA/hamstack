@@ -195,6 +195,7 @@ function drawSound(p) {
 }
 function drawPat(p) {
   const box = $("pat"); box.replaceChildren();
+  box.closest("details").hidden = !!p.pat.off;
   if (p.pat.note) { box.append(el("p", {className: "muted", textContent: p.pat.note})); return; }
   const ch = p.pat.changes || [];
   box.append(el("p", {}, el("b", {textContent: "Station " + p.pat.station + ": "}),

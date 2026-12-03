@@ -47,8 +47,8 @@ func ownerOnly(r ManagementRequest) bool {
 			return r.Value != "on"
 		case r.ID == "status-page": // on, who operates what is shown with no login
 			return r.Value != "off"
-		case r.ID == "expert" || strings.HasSuffix(r.ID, ":ardop-gui") || strings.HasSuffix(r.ID, ":xara-registered"):
-			return r.Value == "on" // turning them off makes nothing more dangerous
+		case r.ID == "expert" || r.ID == "xara-registered-build" || strings.HasSuffix(r.ID, ":ardop-gui") || strings.HasSuffix(r.ID, ":xara-registered"):
+			return r.Value != "off" && r.Value != "default" // turning them off makes nothing more dangerous; empty flips one, maybe on
 		}
 	case "rig.set": // ardopcf's screen has buttons that make it send audio; xara's faster speeds are for VARA licence holders
 		return (r.Value == "ardop-gui" || r.Value == "ardop_gui" || r.Value == "xara-registered" || r.Value == "xara_registered") && r.Extra == "on"

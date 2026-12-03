@@ -89,7 +89,7 @@ not run yet. With a xara that lacks `--monitor`, hamstack leaves the setting off
 holds a VARA licence. It takes two things, both off by default and both Expert settings: a xara built with the
 feature (`hamstack install xara --registered`, the checkbox in the dashboard's install dialog, or "xara: build with
 registered speeds" in Settings; updates build the same kind), and the rig's switch, which makes hamstack pass
-`--registered`: `hamstack rig set hf xara-registered on` (from the dashboard it needs Expert mode). A plain build
+`--registered`: `hamstack rig set hf xara-registered on` (from the dashboard both need Expert mode and the dashboard password again). A plain build
 refuses `--registered` ("not built with registered features").
 
 Tested: the command line, the unit and the screen relay, in unit tests; switching, in incus with a stand-in xara;

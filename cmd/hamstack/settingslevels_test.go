@@ -57,6 +57,9 @@ func TestExpertOnlyRequests(t *testing.T) {
 	for _, r := range []web.ManagementRequest{
 		{Action: "dashboard.console", Value: "on"}, {Action: "dashboard.tune", Value: "on"},
 		{Action: "setting.set", ID: "rig:hf:xara-registered", Value: "on"}, {Action: "rig.set", Value: "xara-registered", Extra: "on"},
+		// an empty value flips a toggle, so it can turn one on
+		{Action: "setting.set", ID: "rig:hf:xara-registered"}, {Action: "setting.set", ID: "xara-registered-build"},
+		{Action: "setting.set", ID: "xara-registered-build", Value: "on"},
 	} {
 		if !expertOnly(r) {
 			t.Errorf("%+v must need Expert mode", r)
@@ -65,6 +68,7 @@ func TestExpertOnlyRequests(t *testing.T) {
 	for _, r := range []web.ManagementRequest{
 		{Action: "dashboard.console", Value: "off"}, {Action: "dashboard.tune", Value: "off"},
 		{Action: "setting.set", ID: "rig:hf:xara-registered", Value: "off"}, {Action: "setting.set", ID: "rig:hf:xara-gui", Value: "on"},
+		{Action: "setting.set", ID: "xara-registered-build", Value: "off"}, {Action: "setting.set", ID: "xara-registered-build", Value: "default"},
 	} {
 		if expertOnly(r) {
 			t.Errorf("%+v must not", r)

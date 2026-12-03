@@ -861,6 +861,13 @@ sc_nopat() {
   eq "and the dashboard still runs" "$(systemctl --user is-active hamstack-web.service)" active
   sudo mv "$pb.away" "$pb"
   reset
+  # A setup without Winlink: a callsign for the packet modem, and no Pat in what it says or runs.
+  hamstack setup --components rigctld,direwolf --radio dummy --callsign K0TEST --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-nowl.log 2>&1
+  eq "a setup without Winlink succeeds" "$?" 0
+  expect_no "and says nothing of Pat or Winlink" "Pat|Winlink" cat /tmp/hamstack-nowl.log
+  expect_no "the network list leaves Pat out" "Pat and" hamstack network
+  expect_no "doctor has no Pat checks" "Pat " hamstack doctor
+  reset
 }
 
 # A simulated radio link: two rigs on hamlib's dummy radio, wired to each other through the kernel's ALSA loopback

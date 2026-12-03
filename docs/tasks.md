@@ -71,8 +71,9 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
 - [ ] **hamstack is for any open-source ham radio setup, not a Mercury and Pat installer (owner, 2026-12-02).** The
   point: an easy app to install and manage a station, at the radio or headless, for open-source modes and projects,
   with current builds rather than stale distribution packages. Winlink is one thing people do with it, not the default.
-  - [ ] Show only what was chosen: Pat's panels and checks (and "Pat HF modem") only when Winlink is set up. A
-    callsign alone no longer turns Pat on for a new setup; existing setups keep what they have.
+  - [x] Show only what was chosen (2026-12-02): Pat's panels and checks (and "Pat HF modem") only when Winlink is set up. "Set up"
+    means Pat is on: setup without Winlink already turns it off, and adding a station (which writes a Pat config)
+    counts as choosing it.
   - [x] Neutral names: `hamstack setup` (setup winlink kept as another name for it); README and site tagline (2026-12-02).
   - [ ] First run by activity: radio, then what you want to do (FT8 and weak signal, JS8, fldigi modes, Winlink,
     packet and APRS, rig control for other programs), then programs; Winlink asks which modem, listed neutrally,

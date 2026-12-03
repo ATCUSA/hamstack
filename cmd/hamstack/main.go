@@ -18,7 +18,7 @@ func init() {
 	}
 }
 
-const usage = `hamstack - set up and manage amateur radio software (Winlink first)
+const usage = `hamstack - install and manage ham radio software on Linux, at the radio or headless
 
 Usage:
   hamstack version                   build identity
@@ -90,7 +90,7 @@ Usage:
   hamstack direwolf [setup|set|show|edit]   configure a rig's Direwolf: modem speed, callsign, timing, digipeating, your own lines
   hamstack groups [fix [--yes]]      group memberships for serial and sound access (uucp/dialout, audio)
   hamstack doctor                    check everything is ready, with fixes
-  hamstack status                    state of rigctld, mercury, pat
+  hamstack status                    state of hamstack's services
   hamstack start|stop|restart [SERVICE|all]
   hamstack enable|disable [SERVICE|all]   start at login on/off
   hamstack logs SERVICE [-f]

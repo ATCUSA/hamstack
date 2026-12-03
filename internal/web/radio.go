@@ -150,6 +150,7 @@ type RadioPat struct {
 	Station string      `json:"station,omitempty"`
 	Changes []AppChange `json:"changes,omitempty"` // what the recommended setup would change
 	Note    string      `json:"note,omitempty"`
+	Off     bool        `json:"off,omitempty"` // Winlink is not set up: the page leaves Pat out
 }
 
 // RadioPort is one of the rig's network ports.

@@ -92,7 +92,7 @@ type setupOpts struct {
 
 func runSetup(a *asker, o setupOpts) error {
 	d := distro.Detect()
-	fmt.Fprintf(a.out, "hamstack setup: Winlink\nSystem: %s (%s)\n\n", d.Name, d.Manager)
+	fmt.Fprintf(a.out, "hamstack setup\nSystem: %s (%s)\n\n", d.Name, d.Manager)
 	if err := svc.Available(); err != nil {
 		return err
 	}
@@ -576,6 +576,10 @@ func chooseStation(a *asker, cfg *config.Config, o setupOpts) error {
 	st, created, err := addStation(cfg, id, call, "", "", "", "")
 	if err != nil {
 		return err
+	}
+	if !cfg.PatEnabled() { // the callsign is for the modems; Pat's config is made anyway, for Winlink later
+		fmt.Fprintf(a.out, "added station %s (%s)\n", st.ID, st.Callsign)
+		return nil
 	}
 	fmt.Fprintf(a.out, "added station %s (%s), Pat web UI %s\n", st.ID, st.Callsign, st.WebURL(netinfo.LANAddrs()))
 	if created {

@@ -88,15 +88,16 @@ type File struct {
 func Zip(files []File, id Identity) ([]byte, error) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
-	used := map[string]int{}
+	used := map[string]bool{}
 	for _, f := range files {
 		// Names are redacted too (a Pat file is named after its station, often a callsign); two that then
-		// read the same are numbered.
+		// read the same are numbered, with a number no other name has taken (even one that ended in -2 already).
 		name := Redact(f.Name, id)
-		if used[name]++; used[name] > 1 {
-			ext := path.Ext(name)
-			name = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, ext), used[name], ext)
+		ext := path.Ext(name)
+		for i := 2; used[name]; i++ {
+			name = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(Redact(f.Name, id), ext), i, ext)
 		}
+		used[name] = true
 		w, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: time.Now()})
 		if err != nil {
 			return nil, err

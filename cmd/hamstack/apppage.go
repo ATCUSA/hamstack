@@ -444,6 +444,7 @@ func radioSetupPreview(cfg config.Config, a apps.App, home string) *web.AppSetup
 			s.Changes = append(s.Changes, web.AppChange{Path: e.Section + "/" + e.Key, Old: e.Old, New: e.New, WasSet: e.Old != ""})
 		}
 		s.Title, s.Summary = "Recommended setup: its ports", "Nothing to change: there is no Data2G rig, or its ports are already right or were chosen by you."
+		s.CanDo = len(edits) > 0
 		if len(edits) > 0 {
 			s.Summary = fmt.Sprintf("Would point it at %s's Data2G modem and rig control. Close Ragtime before applying: it saves its own settings when it closes.", rigLabel(rig))
 		}

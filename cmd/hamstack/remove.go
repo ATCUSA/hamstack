@@ -5,13 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/ATCUSA/hamstack/internal/apps"
 	"github.com/ATCUSA/hamstack/internal/catalog"
 	"github.com/ATCUSA/hamstack/internal/config"
-	"github.com/ATCUSA/hamstack/internal/distro"
 	"github.com/ATCUSA/hamstack/internal/install"
 	"github.com/ATCUSA/hamstack/internal/ledger"
 	"github.com/ATCUSA/hamstack/internal/svc"
@@ -38,9 +38,13 @@ func gatherRemoveFacts() (removeFacts, error) {
 	if err != nil {
 		return removeFacts{}, fmt.Errorf("cannot read hamstack's record of what it installed (%s): %w", ledger.Path(home), err)
 	}
+	cfg, err := config.Load() // not loadCfg: an unreadable config would look empty and skip every guard below
+	if err != nil {
+		return removeFacts{}, fmt.Errorf("cannot read hamstack's settings, so it cannot tell what still uses the program: %w", err)
+	}
 	env := install.HostEnv()
 	return removeFacts{
-		cfg: loadCfg(), changes: changes, env: env,
+		cfg: cfg, changes: changes, env: env,
 		installed:  func(n string) bool { p, ok := catalog.ByName(n); return ok && versions.FindInstalled(p) != nil },
 		removal:    func(pkgs []string) (install.Removal, error) { return install.PlanRemoval(env, pkgs) },
 		appRunning: func(unit string) bool { return svc.Status(unit).Active == "active" },
@@ -180,7 +184,7 @@ func cmdReinstall(args []string) error {
 	if len(names) == 0 {
 		return fmt.Errorf("usage: hamstack reinstall PROGRAM... [--dry-run] [--yes]")
 	}
-	var src, plain []string
+	var src, plain, common, xaraOnly []string
 	for _, n := range names {
 		n = strings.ToLower(n)
 		if reinstallFromSource(n) {
@@ -189,13 +193,28 @@ func cmdReinstall(args []string) error {
 			plain = append(plain, n)
 		}
 	}
-	if len(src) > 0 {
-		if err := cmdInstall(append(append(slices.Clone(src), flags...), "--force", "--from-source")); err != nil {
-			return err
+	for _, f := range flags { // --registered is xara's: it goes only with the group xara is in
+		if f == "--registered" || strings.HasPrefix(f, "--registered=") || f == "-registered" || strings.HasPrefix(f, "-registered=") {
+			xaraOnly = append(xaraOnly, f)
+		} else {
+			common = append(common, f)
 		}
 	}
-	if len(plain) > 0 {
-		if err := cmdInstall(append(append(slices.Clone(plain), flags...), "--force")); err != nil {
+	if len(xaraOnly) > 0 && !slices.Contains(src, config.Xara) && !slices.Contains(plain, config.Xara) {
+		return fmt.Errorf("--registered is a xara build option: hamstack reinstall xara --registered")
+	}
+	for _, g := range []struct {
+		names []string
+		extra []string
+	}{{src, []string{"--force", "--from-source"}}, {plain, []string{"--force"}}} {
+		if len(g.names) == 0 {
+			continue
+		}
+		args := append(append(slices.Clone(g.names), common...), g.extra...)
+		if slices.Contains(g.names, config.Xara) {
+			args = append(args, xaraOnly...)
+		}
+		if err := cmdInstall(args); err != nil {
 			return err
 		}
 	}
@@ -203,15 +222,29 @@ func cmdReinstall(args []string) error {
 	return nil
 }
 
-// reinstallFromSource: hamstack's copy of a program the distribution also packages can only be a source build, so it is
-// built again. Anything else is left to install's own choice, which is already the only way hamstack has (Mercury and
-// xara are always built, Pat and Ragtime on x86 are downloaded): forcing a build there would change how it came.
+// reinstallFromSource: hamstack's copy of a program it can build is built again, unless that copy is a downloaded
+// AppImage (Ragtime on x86-64), which is downloaded again. Pat, with no source recipe, is downloaded again too.
 func reinstallFromSource(name string) bool {
-	p, ok := catalog.ByName(name)
-	if !ok || !builtByHamstack(name) || !canBuildFromSource(name) {
+	return builtByHamstack(name) && canBuildFromSource(name) && !recordedAppImage(name)
+}
+
+// recordedAppImage: one of the folders hamstack recorded for the program is an unpacked AppImage (it has AppRun).
+func recordedAppImage(name string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
 		return false
 	}
-	return name == install.Hamlib || name == install.Direwolf || len(p.Distro[string(distro.Detect().Family)]) > 0
+	changes, _ := ledger.Load(home)
+	for _, c := range changes {
+		if c.Kind == ledger.Files && c.For == name {
+			for _, p := range c.Names {
+				if fileExists(filepath.Join(p, "AppRun")) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // removeJob shows (Confirm unset) or runs the removal of one program from the dashboard. The page sends back the

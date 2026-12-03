@@ -162,10 +162,8 @@ func seedQtIni(path string, rig config.Rig, call, grid string) (*ledger.Change, 
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
-		if bak := path + ".hamstack-bak"; !fileExists(bak) { // the file as it was before hamstack touched it
-			if err := os.WriteFile(bak, old, mode); err != nil {
-				return nil, err
-			}
+		if err := backupBeforeEdit(path, old, mode); err != nil {
+			return nil, err
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -176,6 +174,31 @@ func seedQtIni(path string, rig config.Rig, call, grid string) (*ledger.Change, 
 		return nil, err
 	}
 	return &ledger.Change{Kind: ledger.AppConfig, Role: ledger.Support, Path: path, Edits: edits, Sum: sumOf(out)}, nil
+}
+
+// backupBeforeEdit keeps the copy Undo restores: the file as it was before hamstack touched it, and again whenever the
+// program has saved it since hamstack last wrote it. Undo goes newest first and restores the copy only while the file
+// is as hamstack left it, so a copy older than the program's own save would throw that save away.
+func backupBeforeEdit(path string, old []byte, mode os.FileMode) error {
+	bak := path + ".hamstack-bak"
+	if fileExists(bak) {
+		last := ""
+		if home, err := os.UserHomeDir(); err == nil {
+			changes, _ := ledger.Load(home)
+			for _, c := range changes {
+				if c.Kind == ledger.AppConfig && c.Path == path {
+					last = c.Sum
+				}
+			}
+		}
+		if last == "" || sumOf(old) == last {
+			return nil // nothing saved since hamstack's last write: the older copy is still the one to go back to
+		}
+	}
+	if err := os.WriteFile(bak, old, mode); err != nil {
+		return fmt.Errorf("could not keep a copy of %s before changing it (%w): check the folder's permissions and free space, then try again", path, err)
+	}
+	return nil
 }
 
 // iniGet reads a key of a section from the text of a Qt settings file.

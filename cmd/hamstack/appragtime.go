@@ -53,7 +53,7 @@ func ragtimeEdits(text string, cfg config.Config) (config.Rig, []ledger.Edit) {
 func seedRagtime(path string, cfg config.Config) (config.Rig, *ledger.Change, error) {
 	old, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		return config.Rig{}, nil, err
+		return config.Rig{}, nil, fmt.Errorf("could not read Ragtime's settings %s (%w): check the file's permissions, then try again", path, err)
 	}
 	text := string(old)
 	rig, edits := ragtimeEdits(text, cfg)
@@ -63,17 +63,15 @@ func seedRagtime(path string, cfg config.Config) (config.Rig, *ledger.Change, er
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
-		if bak := path + ".hamstack-bak"; !fileExists(bak) {
-			if err := os.WriteFile(bak, old, mode); err != nil {
-				return rig, nil, err
-			}
+		if err := backupBeforeEdit(path, old, mode); err != nil {
+			return rig, nil, err
 		}
 	}
 	for _, e := range edits {
 		text = iniSet(text, e.Section, [][2]string{{e.Key, e.New}})
 	}
 	if err := writeFileAtomic(path, []byte(text), mode); err != nil {
-		return rig, nil, err
+		return rig, nil, fmt.Errorf("could not write Ragtime's settings %s (%w): check the folder's permissions and free space, then try again", path, err)
 	}
 	return rig, &ledger.Change{Kind: ledger.AppConfig, Role: ledger.Support, Path: path, Edits: edits, Sum: sumOf([]byte(text))}, nil
 }

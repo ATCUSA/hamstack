@@ -208,7 +208,8 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   remove` may not stop app displays, or only the scenarios' `reset` misses them.
 - [ ] **Review follow-ups (PR #14, CodeRabbit, 2026-12-02), test design, not bugs:** pass system access in as a parameter
   so tests can fake it: the support report's collection (files, commands), xara's `--help` probe, the Radios page's
-  sound card list, the remote desktop's user-manager lookup. The fixed findings are in the commit "Review fixes".
+  sound card list, the remote desktop's user-manager lookup. From PR #15: move Ragtime's port planner (ragtimeEdits) into
+  internal/, and pass the PipeWire recorder into audio.MeasurePipeWire. The fixed findings are in the commit "Review fixes".
 - [ ] **xara-monitor** (on hold, owner 2026-12-02, until xara has it again as a feature): anelson's xara ships its
   monitor as a separate program, xara-monitor, which hamstack installs but does not run; the monitor setting starts
   xara without --monitor and says so.

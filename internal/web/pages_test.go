@@ -67,7 +67,7 @@ func TestRigFormsUseTheServersModemList(t *testing.T) {
 // Doctor cannot run "hamstack data2g password" itself: its button must open the Radios page's dialog.
 func TestDoctorLinksToData2GPasswordDialog(t *testing.T) {
 	for file, want := range map[string]string{
-		"page/management.html": `href:"/radios?set=data2g-password"`,
+		"page/management.html": `r.Fix.match(/hamstack data2g password (\S+)/)))+"set=data2g-password"`, // the rig Doctor names
 		"page/radios.html":     `get("set") === "data2g-password"`,
 	} {
 		b, err := os.ReadFile(file)

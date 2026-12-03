@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -100,5 +102,32 @@ func TestUninstallRefusesAProgramName(t *testing.T) {
 		if err := cmdUninstall(args); err == nil || !strings.Contains(err.Error(), "hamstack remove xara") {
 			t.Errorf("uninstall %v: %v", args, err)
 		}
+	}
+}
+
+// --registered belongs to xara: without xara in the request it is refused before anything is installed.
+func TestReinstallRegisteredNeedsXara(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := cmdReinstall([]string{"fldigi", "--registered", "--dry-run"}); err == nil || !strings.Contains(err.Error(), "xara build option") {
+		t.Errorf("got %v", err)
+	}
+}
+
+// A downloaded AppImage (Ragtime on x86-64) is downloaded again; a source build is built again.
+func TestReinstallKeepsHowItCame(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	app := filepath.Join(home, ".local", "share", "hamstack", "apps", "ragtime")
+	os.MkdirAll(app, 0o755)
+	ledger.Add(home, ledger.Change{Kind: ledger.Files, Role: ledger.App, For: "ragtime", Names: []string{app}})
+	if !canBuildFromSource("ragtime") {
+		t.Skip("ragtime has no source recipe")
+	}
+	if !reinstallFromSource("ragtime") {
+		t.Error("a source-built Ragtime (no AppRun) is not built again")
+	}
+	os.WriteFile(filepath.Join(app, "AppRun"), nil, 0o755)
+	if reinstallFromSource("ragtime") {
+		t.Error("a downloaded Ragtime AppImage would be built from source")
 	}
 }

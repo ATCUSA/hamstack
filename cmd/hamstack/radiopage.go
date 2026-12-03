@@ -178,7 +178,10 @@ func (webBackend) RadioLevel(id string) (web.RadioLevel, error) {
 	if err != nil {
 		// A sound server that has the card (a modem or program listening through PipeWire) keeps ALSA out: ask it.
 		if node := pipeWireSource(cardOf(dev)); node != "" {
-			l, err = audio.MeasurePipeWire(node, 3)
+			alsaErr := err
+			if l, err = audio.MeasurePipeWire(node, 3); err != nil { // both failed: keep ALSA's advice, it says what to do
+				err = fmt.Errorf("%w (and through PipeWire: %v)", alsaErr, err)
+			}
 		}
 	}
 	if err != nil {

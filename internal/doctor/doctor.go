@@ -53,7 +53,7 @@ type System struct {
 	Linger         func() (bool, error)                        // user services run without a login session (start at boot)
 	NotEnabled     func() []string                             // the station's services that do not start by themselves (not enabled)
 	ExecStack      func() []string                             // programs hamstack built that need an executable stack and are not marked so
-	Data2GPassword func() bool                                 // the active Data2G rigs' web pages all have a password
+	Data2GLocked   func() []string                             // the active Data2G rigs whose web page has no password yet
 	GPSDPath       func() (string, error)                      // where gpsd is installed (it lives in /usr/sbin on Debian)
 	GPSDevice      func() (string, error)                      // the GPS receiver hamstack's gpsd would open, found right now
 	SystemGPSD     func() string                               // the system-wide gpsd unit that is running, if any
@@ -182,8 +182,12 @@ func Run(in Inputs) []Result {
 	}
 	switch {
 	case cfg.Data2GRelayed() && cfg.Has(config.Data2G):
-		if s.Data2GPassword != nil && !s.Data2GPassword() {
-			add(Result{"Data2G web UI", Warn, "served through the dashboard, but locked: Data2G shows its page only once it has a password", "set it on the Radios page (Data2G: Set page password), or in a terminal: hamstack data2g password"})
+		var locked []string
+		if s.Data2GLocked != nil {
+			locked = s.Data2GLocked()
+		}
+		if len(locked) > 0 { // the fix names the rig, so the dashboard's button opens that rig's page
+			add(Result{"Data2G web UI", Warn, "served through the dashboard, but locked: Data2G shows its page only once it has a password (rig " + strings.Join(locked, ", ") + ")", "set it on the Radios page (Data2G: Set page password), or in a terminal: hamstack data2g password " + locked[0]})
 		} else {
 			add(Result{"Data2G web UI", OK, "served through the dashboard (HTTPS, dashboard login); Data2G itself listens on this computer only", ""})
 		}

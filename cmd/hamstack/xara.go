@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -13,11 +14,11 @@ import (
 	"github.com/ATCUSA/hamstack/internal/versions"
 )
 
-// xara is a VARA-compatible HF and FM modem for Linux (MIT licence). Its original author stopped distributing it;
-// a maintained fork is github.com/NR5P/xara. hamstack runs the xara it finds (on PATH or in ~/.local/bin) and does not
-// download or build it.
-const xaraWhere = "xara is not installed. hamstack does not download it: build it from the maintained fork, " +
-	"https://github.com/NR5P/xara (cargo build --release -p xara), and put the xara program on your PATH or in ~/.local/bin"
+// xara is a VARA-compatible HF and FM modem for Linux (MIT licence), from github.com/anelson/xara. No distribution
+// packages it and its releases are source only: hamstack install xara builds it with the distribution's own Rust.
+// A xara built some other way (on PATH or in ~/.local/bin) is used just the same.
+const xaraWhere = "xara is not installed: run hamstack install xara (it builds xara from https://github.com/anelson/xara " +
+	"with your distribution's Rust, 1.85 or newer)"
 
 // xaraArgv is the command line of one rig's xara. It keys the radio through this rig's rigctld, listens for Pat on
 // localhost only, and starts at 2300 Hz, which Pat's VARA connection changes with BW500 or BW2300 as it wants. KISS
@@ -57,6 +58,14 @@ func runXara(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	st, _ := cfg.ActiveStation()
 	if st.Callsign == "" {
 		return fmt.Errorf("xara needs your callsign: set up a station first (hamstack station add)")
+	}
+	if rig.XaraMonitorOn() {
+		// Not every xara has --monitor: anelson's ships the monitor as its own program, xara-monitor, and a xara
+		// given an option it does not know does not start. The modem matters more than the monitor.
+		if help, _ := exec.Command(path, "--help").CombinedOutput(); !strings.Contains(string(help), "--monitor") {
+			fmt.Fprintf(os.Stderr, "hamstack: rig %s: this xara has no --monitor (its monitor is the separate xara-monitor, which hamstack does not run yet): starting it without\n", rig.ID)
+			rig.XaraMonitor = config.Set(false)
+		}
 	}
 	snap, _ := scanDevices()
 	in, out := modemAudio(rig, prof, snap)

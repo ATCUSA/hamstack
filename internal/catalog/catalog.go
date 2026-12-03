@@ -61,7 +61,7 @@ type CopyFile struct {
 type Source struct {
 	URL       string              // {version} and {tag} are replaced
 	Tag       string              // the tag, with {version}: "v{version}"
-	Build     string              // "autotools" or "cmake"
+	Build     string              // "autotools", "cmake", "make" or "cargo" (Args: cargo build arguments; Copy: from target/release)
 	Bootstrap bool                // run autoreconf first (a repository archive has no configure script)
 	Args      []string            // extra configure or cmake arguments
 	Deps      map[string][]string // build dependencies by distribution family
@@ -240,8 +240,20 @@ var All = []Package{
 		// tracks it: it runs the xara that is installed.
 		Name: "xara", Desc: "xara: VARA-compatible HF modem; Pat drives it like VARA, and it connects to VARA HF gateways", Category: "modem", Binary: "xara",
 		Args: []string{"--version"}, Version: ver(`xara\s+(\d+\.\d+(?:\.\d+)?)`),
+		Repo: "anelson/xara", TagPrefix: "v",
 		Suggests: []string{"pat", "hamlib"},
-		Manual:   "hamstack does not download xara: build it from the maintained fork, https://github.com/NR5P/xara (cargo build --release -p xara), and put the xara program on your PATH or in ~/.local/bin",
+		// No distribution packages it and its releases are source only: built with the distribution's own Rust.
+		Source: &Source{
+			URL: "https://github.com/anelson/xara/archive/refs/tags/{tag}.tar.gz", Tag: "v{version}", Build: "cargo",
+			Args: []string{"-p", "xara"},
+			Deps: map[string][]string{
+				"debian": {"cargo", "rustc", "pkg-config", "libasound2-dev", "libpulse-dev"},
+				"fedora": {"cargo", "rust", "pkgconf-pkg-config", "alsa-lib-devel", "pulseaudio-libs-devel"},
+				"arch":   {"rust", "pkgconf", "alsa-lib", "libpulse"},
+			},
+			Copy:  []CopyFile{{From: "xara", To: "bin/"}, {From: "xara-monitor", To: "bin/"}},
+			Notes: "xara needs Rust 1.85 or newer: the distribution's own on Debian 13, Ubuntu 25.04 and later, Fedora and Arch (not Ubuntu 24.04). The plain build: no registered (VARA licence) speeds.",
+		},
 	},
 	{
 		Name: "hamlib", Desc: "rig control (rigctld)", Category: "modem", Binary: "rigctld",

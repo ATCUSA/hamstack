@@ -8,7 +8,7 @@ import (
 func changedEverywhere() Config {
 	on, off := Set(true), Set(false)
 	return Config{
-		NoPat: true, UI: true, Data2GPage: off, PatPage: off, AppSetup: off, AppSetupOff: []string{"wsjtx"}, Launchers: off,
+		NoPat: true, UI: true, XaraRegisteredBuild: true, Data2GPage: off, PatPage: off, AppSetup: off, AppSetupOff: []string{"wsjtx"}, Launchers: off,
 		Grid: "FN31pr", Active: "k0test", Stations: []Station{{ID: "k0test", Callsign: "K0TEST"}},
 		Web: &WebSettings{Expert: true, RigTune: true, Console: true, Port: 8443, StatusPage: on},
 		Rigs: []Rig{

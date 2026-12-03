@@ -151,6 +151,27 @@ func AppPlan(ctx context.Context, e Env, pkg catalog.Package, latest string, fro
 				fmt.Printf("installed %d files under %s\n", n, app)
 				return finishBuild(e, pkg, latest)
 			}})
+	case "cargo":
+		// A Rust project. Cargo's download cache and build output stay in the work folder (not ~/.cargo), and
+		// --locked builds exactly the dependency versions upstream's Cargo.lock names.
+		target := func() string { return filepath.Join(work, "target") }
+		steps = append(steps,
+			Step{Desc: "Compile " + pkg.Name + ": cargo build --release --locked " + strings.Join(src.Args, " ") + " (downloads its Rust libraries from crates.io; the slow part)", Do: func() error {
+				fmt.Printf("$ CARGO_HOME=%s CARGO_TARGET_DIR=%s\n", filepath.Join(work, "cargo"), target())
+				cmd := newCmd("cargo", append([]string{"build", "--release", "--locked", "-j", fmt.Sprint(e.Jobs)}, src.Args...)...)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "CARGO_HOME="+filepath.Join(work, "cargo"), "CARGO_TARGET_DIR="+target())
+				if err := cmd.Run(); err != nil {
+					return fmt.Errorf("cargo build failed: %w (a distribution's Rust older than the project needs says so above: %s)", err, src.Notes)
+				}
+				return nil
+			}},
+			Step{Desc: fmt.Sprintf("Install %s to %s", pkg.Name, app), Do: func() error {
+				if err := copyInto(app, filepath.Join(target(), "release"), dir, src.Copy); err != nil {
+					return err
+				}
+				return finishBuild(e, pkg, latest)
+			}})
 	default:
 		return nil, "", fmt.Errorf("%s: unknown build kind %q", pkg.Name, src.Build)
 	}

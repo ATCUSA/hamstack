@@ -27,7 +27,7 @@ func TestFirstRunOffer(t *testing.T) {
 	if err := offerFirstRunSetup(strings.NewReader("3\n"), &out, true, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Welcome to hamstack", "With the web dashboard", "From the terminal only", "hamstack setup winlink", "hamstack dashboard on"} {
+	for _, want := range []string{"Welcome to hamstack", "With the web dashboard", "From the terminal only", "hamstack setup (terminal)", "hamstack dashboard on"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}

@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -37,11 +36,15 @@ func TestVersionBanners(t *testing.T) {
 	}
 }
 
-// A program hamstack does not install says where to get it, and has nothing hamstack would try to fetch.
-func TestManualProgramsSayWhereToGetThem(t *testing.T) {
+// xara is built from anelson/xara with cargo (no distribution packages it, its releases are source only); both its
+// programs are installed, and it still reads its version from "xara 0.1.3".
+func TestXaraIsBuiltFromSource(t *testing.T) {
 	p, ok := ByName("xara")
-	if !ok || !strings.Contains(p.Manual, "github.com/NR5P/xara") || p.Repo != "" || p.Source != nil || len(p.Distro) != 0 {
+	if !ok || p.Repo != "anelson/xara" || p.Source == nil || p.Source.Build != "cargo" || p.Manual != "" || len(p.Distro) != 0 {
 		t.Fatalf("%+v", p)
+	}
+	if len(p.Source.Copy) != 2 || p.Source.Copy[1].From != "xara-monitor" {
+		t.Errorf("xara and xara-monitor are both installed: %+v", p.Source.Copy)
 	}
 	if m := p.Version.FindStringSubmatch("xara 0.1.3"); m == nil || m[1] != "0.1.3" {
 		t.Errorf("version: %v", m)
@@ -89,7 +92,7 @@ func TestEveryPackageCanBeInstalledSomehow(t *testing.T) {
 					t.Errorf("%s: the source recipe has neither build dependencies nor a reason it cannot build on %s", p.Name, fam)
 				}
 			}
-			if p.Source.Build != "autotools" && p.Source.Build != "cmake" && p.Source.Build != "make" {
+			if p.Source.Build != "autotools" && p.Source.Build != "cmake" && p.Source.Build != "make" && p.Source.Build != "cargo" {
 				t.Errorf("%s: unknown build kind %q", p.Name, p.Source.Build)
 			}
 		}

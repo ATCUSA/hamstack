@@ -68,7 +68,7 @@ func expertOnly(r web.ManagementRequest) bool {
 	case "dashboard.console", "dashboard.tune":
 		return r.Value == "on"
 	case "setting.set":
-		return r.ID == "ui" && !loadCfg().UI || strings.HasSuffix(r.ID, ":xara-registered") && r.Value == "on"
+		return r.ID == "ui" && !loadCfg().UI || strings.HasSuffix(r.ID, ":xara-registered") && r.Value == "on" || r.ID == "xara-registered-build" && r.Value == "on"
 	case "rig.set":
 		return (r.Value == "xara-registered" || r.Value == "xara_registered") && r.Extra == "on"
 	}

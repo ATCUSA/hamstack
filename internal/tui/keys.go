@@ -68,7 +68,7 @@ func (m model) key(k tea.KeyMsg) (model, tea.Cmd) {
 		return m, nil
 	}
 	if s == "w" || (s == "enter" && m.needsSetup && m.tab == tServices) { // on a fresh install Enter starts the setup
-		return m.exec("setup", "winlink")
+		return m.exec("setup")
 	}
 	if m2, moved := m.nav(s); moved {
 		return m2, nil

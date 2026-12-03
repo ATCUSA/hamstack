@@ -57,10 +57,14 @@ func cmdSetup(args []string) error {
 		}
 		return systemSetup(rest, slices.Contains(rest, "--dry-run"), slices.Contains(rest, "--yes"))
 	}
-	if len(args) == 0 || args[0] != "winlink" {
-		return fmt.Errorf("usage: hamstack setup winlink [--radio ID] [--callsign CALL] [--station ID] [--ui on|off] [--skip-install] [--yes] [--dry-run]")
+	// "setup winlink" was its name when hamstack set up Winlink only: still accepted, so scripts keep working.
+	if len(args) > 0 && args[0] == "winlink" {
+		args = args[1:]
 	}
-	fs := flag.NewFlagSet("setup winlink", flag.ContinueOnError)
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		return fmt.Errorf("usage: hamstack setup [--radio ID] [--callsign CALL] [--station ID] [--ui on|off] [--skip-install] [--yes] [--dry-run]")
+	}
+	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	comps := fs.String("components", "", "what to set up: comma list of rigctld,mercury,pat (default: ask)")
 	radio := fs.String("radio", "", "radio profile id (see: hamstack profiles)")
 	grid := fs.String("grid", "", "your grid square, e.g. EM10dg (saved and reused)")
@@ -72,7 +76,7 @@ func cmdSetup(args []string) error {
 	allowSrc := fs.Bool("allow-source-build", false, "with --yes, allow building hamlib from source if the radio needs a newer one")
 	yes := fs.Bool("yes", false, "assume yes to confirmations")
 	dry := fs.Bool("dry-run", false, "show what would be installed, write nothing")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	a := &asker{in: bufio.NewReader(os.Stdin), out: os.Stdout}

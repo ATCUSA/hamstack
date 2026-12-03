@@ -89,8 +89,8 @@ func Run(in Inputs) []Result {
 	}
 	fix := "run: hamstack install"
 	if slices.Contains(missing, config.Xara) {
-		// hamstack does not download xara (its original author stopped distributing it).
-		fix = "xara: build it from https://github.com/NR5P/xara and put it on your PATH or in ~/.local/bin"
+		// built from source (no distribution packages it): worth saying, since it takes a while and needs Rust 1.85
+		fix = "xara: hamstack install xara (builds it from https://github.com/anelson/xara)"
 		if len(missing) > 1 {
 			fix = "run: hamstack install (and for " + fix + ")"
 		}

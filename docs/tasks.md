@@ -68,6 +68,17 @@ Recommendation: option 1 with JWM or IceWM (small, has a task list). Needs the c
 Open: window sizes (Wide Graph on the same screen vs bigger virtual display), closing windows, noVNC scaling.
 
 ## Planned
+- [ ] **hamstack is for any open-source ham radio setup, not a Mercury and Pat installer (owner, 2026-12-02).** The
+  point: an easy app to install and manage a station, at the radio or headless, for open-source modes and projects,
+  with current builds rather than stale distribution packages. Winlink is one thing people do with it, not the default.
+  - [ ] Show only what was chosen: Pat's panels and checks (and "Pat HF modem") only when Winlink is set up. A
+    callsign alone no longer turns Pat on for a new setup; existing setups keep what they have.
+  - [x] Neutral names: `hamstack setup` (setup winlink kept as another name for it); README and site tagline (2026-12-02).
+  - [ ] First run by activity: radio, then what you want to do (FT8 and weak signal, JS8, fldigi modes, Winlink,
+    packet and APRS, rig control for other programs), then programs; Winlink asks which modem, listed neutrally,
+    none preselected. In the terminal and the dashboard alike.
+  - [ ] Fresh or stale: when a program is chosen, the distribution's version, upstream's and "build from source" side
+    by side, the fresher suggested when the distribution's is old.
 - [ ] **http:// to https:// (owner, 2026-12-02).**
   - [x] Plain HTTP on the dashboard's port and the page relays' ports gets a 308 redirect to the same address over
     HTTPS (the first byte tells them apart: a TLS handshake starts with 0x16). Port 80 is redirected too when the
@@ -153,7 +164,7 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - **Start at login with two radio programs** (or one and the modem): they would fight over the radio; warn when a second one is set to start.
   - Smaller: the false "restart needed" marker for pat and rigctld; "Update hamstack" offered when up to date; Updates and Settings blank while loading; the Radios page lacks the station line and notices.
 - [ ] **Terminals in the dashboard** (owner asked 2026-11-26, future): two kinds, each with its own warning. (1) A hamstack terminal: a terminal window in the browser that runs only the hamstack command line and its terminal interface (no shell), so the station can be run remotely from the web; normal Settings, with a warning that whoever is logged in to the dashboard can change the station and make it transmit. (2) A full terminal session (a shell as this computer's user) in Expert mode only, with a stronger warning (full control of the computer), asking for the dashboard password again. Today there is one opt-in "Interactive CLI / TUI console" in Remote access (Expert) that gives a full shell; it becomes (2), and (1) is new.
-- [ ] **xara** (owner asked 2026-11-25; decided: hamstack runs a xara the person installs, names NR5P/xara as where to get it, and does not download or build it, because the original author withdrew it and the fork has no Linux release or current tags). Built: modem kind, unit, Pat wiring, docs; NR5P main built on the Pi. Next: switch the FT-DX10 to it and try a VARA gateway (owner transmits); `hamstack install xara` with a cargo build type once the fork tags releases; offer Pat's gateway list filtered by service code (`XARA`, `MERCURY`, `DATA2G`) so people see gateways their modem can reach. Screen (view-only, relayed) and `xara-registered` built. Also: refuse a modem switch while Pat is connecting (a switch to xara cut a Pat attempt through Mercury on the Pi; the PTT check alone missed it, and Pat has no clear "connecting" status to read yet).
+- [ ] **xara** (owner asked 2026-11-25; decided then that hamstack would not build it, because the original author withdrew it and NR5P's fork had no Linux release or current tags. Changed 2026-12-02, owner: build it from https://github.com/anelson/xara, which tags releases). Built: modem kind, unit, Pat wiring, docs, screen (view-only, relayed), `xara-registered`; `hamstack install xara` builds the latest tag with cargo (Debian, Fedora, Arch in incus); the registered build (Expert, off by default: `install xara --registered`, a checkbox in the dashboard's install dialog, a Settings toggle) adds `--features registered`. anelson's xara has no `--monitor`: hamstack turns the monitor setting off with it. Next: run `xara-monitor` as a companion; switch the FT-DX10 to it and try a VARA gateway (owner transmits); offer Pat's gateway list filtered by service code (`XARA`, `MERCURY`, `DATA2G`). Also: refuse a modem switch while Pat is connecting (done).
 - [ ] **One page per radio** (owner asked 2026-11-25; step 1 built and seen on the Pi): `/radios` with Radio, Modems, Sound (shared listening, receive-level check), Pat and Ports.
   - Next:
     - (a) A "Radio setup" section: read checks over rigctld from openRMS-Rigs profiles (`~/Projects/openRMS/openRMS-Spec/rigs`, local API :8790, `/dump.json` to bundle), with Fix for the steps a profile allows.

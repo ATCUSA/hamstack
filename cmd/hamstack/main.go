@@ -28,7 +28,7 @@ Usage:
   hamstack maintenance               review pending restarts, login changes and confirmed reboot
   hamstack versions [--offline]      installed vs latest upstream versions
   hamstack tui                       the single-window interface (also: run hamstack with no arguments)
-  hamstack setup winlink [--components LIST] [--radio ID] [--callsign CALL] [--ui on|off] [--skip-install] [--yes] [--dry-run]
+  hamstack setup [--components LIST] [--radio ID] [--callsign CALL] [--ui on|off] [--skip-install] [--yes] [--dry-run]
                                      guided setup: radio, station, install, services, check, start
   hamstack install [PROGRAM...|all] [--list] [--dry-run] [--yes] [--force]   (no names: choose from the list)
   hamstack install PROGRAM --from-source   build the newest release from source (installs compilers; slow)

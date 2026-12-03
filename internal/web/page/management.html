@@ -59,7 +59,20 @@ document.addEventListener("DOMContentLoaded", () => {
  function form(label,fields,fn){const f=el("form",{className:"inline-form"});for(const [name,control] of fields)f.append(el("label",{},el("span",{textContent:name}),control));f.append(el("button",{type:"submit",textContent:label}));f.onsubmit=e=>{e.preventDefault();fn()};return f}
  // A job runs in the background: say it started, and open the Activity section where its progress and output are.
  const startedJob=(r)=>{if(r&&r.job){toast("Started. Progress and output are under Activity.");if(window.hamstackActivity)window.hamstackActivity.refresh();const a=document.getElementById("activity");if(a){a.open=true;a.scrollIntoView({behavior:"smooth",block:"start"})}}};
- const installProgram=async (name,isInstalled,source=false)=>{try{const plan=await api("program.plan",isInstalled?"update":"",name,source?"source":"");const head=String(plan||"").split("\n").slice(0,14).join("\n");if(await askConfirm((isInstalled?"Update ":"Install ")+name+(source?", built from source":"")+"?\n\n"+head+"\n\nIt runs in the background; progress and output show under Activity."))startedJob(await api("program.install",isInstalled?"update":"",name,source?"source":"",true))}catch(e){}};
+ // xara's build: plain, or with the registered speeds a VARA licence holder may use (an Expert setting, as the
+ // rig's own switch is). Saved, so updates build the same kind. Resolves true to go on, false to cancel.
+ const askXaraBuild=()=>new Promise(resolve=>{
+  const row=(data.Settings||[]).find(s=>s.Key==="xara-registered-build"),expert=!!data.Dashboard?.expert,was=row?.Value==="on";
+  const cb=el("input",{type:"checkbox",checked:was,disabled:!expert&&!was});
+  const done=async go=>{dlg.close();dlg.remove();if(go&&cb.checked!==was){try{await api("setting.set","xara-registered-build",cb.checked?"on":"off")}catch(e){resolve(false);return}}resolve(go)};
+  const dlg=el("dialog",{style:"background:var(--card);color:var(--fg);border:1px solid var(--line,#888);border-radius:12px;padding:18px;max-width:34em"},
+   el("div",{style:"display:grid;gap:12px"},el("b",{textContent:"Build xara"}),
+    el("label",{style:"display:flex;gap:8px;align-items:flex-start"},cb,el("span",{textContent:"With registered speeds, for a VARA licence holder (xara's registered feature). Each radio still turns them on in its own settings."})),
+    expert?null:el("p",{className:"muted",textContent:"Registered speeds are an Expert setting: turn on Expert mode in Settings to choose them."}),
+    el("div",{style:"display:flex;gap:8px;justify-content:flex-end"},el("button",{type:"button",textContent:"Cancel",onclick:()=>done(false)}),el("button",{type:"button",className:"primary",textContent:"Next",onclick:()=>done(true)}))));
+  dlg.addEventListener("cancel",e=>{e.preventDefault();done(false)});document.body.append(dlg);dlg.showModal();
+ });
+ const installProgram=async (name,isInstalled,source=false)=>{if(name==="xara"&&!await askXaraBuild())return;try{const plan=await api("program.plan",isInstalled?"update":"",name,source?"source":"");const head=String(plan||"").split("\n").slice(0,14).join("\n");if(await askConfirm((isInstalled?"Update ":"Install ")+name+(source?", built from source":"")+"?\n\n"+head+"\n\nIt runs in the background; progress and output show under Activity."))startedJob(await api("program.install",isInstalled?"update":"",name,source?"source":"",true))}catch(e){}};
  const updateSelfFlow=async ()=>{if(await askConfirm("Install the latest checksummed hamstack release? The current program is kept so you can roll back to it. It runs in the background; you are asked about restarting when it is done.")){try{startedJob(await api("updates.self","","","",true))}catch(e){}}};
  const picked=new Map(); // programs ticked for a bulk update: name -> "update" or "source"
  // When a job finishes: offer the restart after a hamstack update, and refresh what the page knows.

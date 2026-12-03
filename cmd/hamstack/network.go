@@ -119,7 +119,7 @@ func cmdNetwork() error {
 	ls := netinfo.Listeners("/")
 	rows := networkRows(cfg, ls)
 	if len(rows) == 0 {
-		fmt.Println("Nothing is set up yet, so there are no network ports to show (hamstack setup winlink).")
+		fmt.Println("Nothing is set up yet, so there are no network ports to show (hamstack setup).")
 	} else {
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "SERVICE\tWHAT\tPORT\tWHO CAN CONNECT\tNOTE")

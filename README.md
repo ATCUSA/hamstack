@@ -1,7 +1,9 @@
 # hamstack
 
-Set up and manage amateur radio software (starting with Winlink) from one
-tool: install packages, write configs, run services as systemd user units.
+Install and manage ham radio software on Linux, at the radio or headless: open-source modes and programs (WSJT-X,
+JS8Call, the fl suite, Direwolf and Xastir, Winlink through Pat with Mercury, Data2G, ardopcf or xara, rig control),
+current builds instead of stale distribution packages, their configuration written for your radio, and each run as a
+systemd user service, from a terminal or a browser dashboard.
 Early development; see the roadmap below.
 
 ## Quick start
@@ -13,12 +15,12 @@ Run `hamstack` in a terminal. On a fresh install it asks how you want to use it:
    convenient installer and manager. The dashboard can be added any time (interface: Settings, Remote access, or
    `hamstack dashboard on`).
 
-Choose "not now" and it is not asked again; `hamstack setup winlink` and `hamstack dashboard on` are always there.
+Choose "not now" and it is not asked again; `hamstack setup` and `hamstack dashboard on` are always there.
 The guided setup compares the distribution's hamlib and Direwolf with the newest release and lets you choose whether to build
 the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib).
 
     go build -o bin/hamstack ./cmd/hamstack
-    ./bin/hamstack setup winlink          # guided: radio, callsign, install, services, check, start
+    ./bin/hamstack setup          # guided: radio, callsign, install, services, check, start
     ./bin/hamstack                        # the single-window interface (see below)
 
 No radio? Choose the `dummy` radio profile to try everything without transmitting.
@@ -73,7 +75,7 @@ an HF rig with Mercury and a VHF/UHF rig.
     hamstack rig set hf modem none         # also: name, profile, bands, cat, audio
     hamstack pat on|off                    # Winlink client, shared by all rigs (runs once a station is added)
 
-`setup winlink` creates the first rig for you. Systemd units are templates (`hamstack-rigctld@hf`,
+`setup` creates the first rig for you. Systemd units are templates (`hamstack-rigctld@hf`,
 `hamstack-mercury@hf`) so adding a rig never needs new unit files, and they hold no device paths: each
 runs `hamstack run`, which finds the radio's serial port and sound card when the service starts, using the
 USB identity (vendor, product, serial number) saved with the rig. A radio on another USB port, or moved to
@@ -308,7 +310,7 @@ Data2G is the second HF modem, an alternative to Mercury, chosen per rig. One mo
 
     hamstack rig add hf --profile ic7300mk2 --modem data2g
     hamstack rig set hf modem data2g           # or mercury, direwolf, none; in the interface: m on the Rigs tab
-    hamstack setup winlink --components rigctld,data2g,pat
+    hamstack setup --components rigctld,data2g,pat
 
 It is a service like the others (`hamstack-data2g@RIG`, `data2g@RIG` on the command line), keyed through the rig's rigctld (Hamlib model 2) so
 the CAT port has one owner, and it stops with it. `hamstack run data2g RIG` works out the radio's sound card each time it starts: it finds the card's
@@ -530,7 +532,7 @@ Fedora); services running with nobody logged in (linger) also need `audio` for s
     hamstack groups           # where you stand: account, this login, and your service manager
     hamstack groups fix       # adds you with usermod, showing the command first
 
-`setup winlink` offers this. Adding a group only helps services after your login and the user
+`setup` offers this. Adding a group only helps services after your login and the user
 service manager restart: log out and in, then `sudo systemctl restart user@UID.service` (or
 reboot). `doctor` reports which of those is still pending.
 
@@ -546,7 +548,7 @@ The fix is a source build of the latest hamlib:
 It shows a disclaimer first (it installs compilers and development libraries, takes a while,
 and leaves those packages installed), verifies the release tarball's checksum, builds in a
 temporary folder and installs to `~/.local`. Your distribution's hamlib is left alone and
-hamstack prefers the newer copy even if `~/.local/bin` is not first on PATH. `setup winlink`
+hamstack prefers the newer copy even if `~/.local/bin` is not first on PATH. `setup`
 offers this when your radio needs it; an unattended run (`--yes`) only does it with
 `--allow-source-build`. `hamstack update` rebuilds a source-built hamlib the same way.
 
@@ -649,7 +651,7 @@ several minutes; later runs reuse the instances and take about six.
 ## Roadmap
 1. Core, profiles, `versions`, `doctor` (done)
 2. systemd user units: rigctld, Mercury, Pat, `status`/`start`/`stop`/`logs` (done; tested with the dummy profile only)
-3. `install`/`update`, guided `setup winlink`, TUI (done; no real radio tested yet)
+3. `install`/`update`, guided `setup`, TUI (done; no real radio tested yet)
 4. Direwolf, Digirig and KISS packet
 5. Fedora, release pipeline, one-line installer
 

@@ -78,7 +78,7 @@ sc_install() {
 
 sc_setup() {
   need_programs; reset
-  hamstack setup winlink --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-setup.log 2>&1
+  hamstack setup --components rigctld,mercury,pat --radio dummy --callsign K0TEST --ui off --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-setup.log 2>&1
   eq "guided setup exits 0" "$?" 0
   for s in rigctld@dummy mercury@dummy pat; do wait_active "$s" || true; check "$s is running" active "$s"; done
   for p in 4532 8300 8080; do check "port $p is open" port_open "$p"; done
@@ -568,14 +568,18 @@ sc_modemswitch() {
   hamstack stop mercury@dummy >/dev/null 2>&1
   eq "stopping a modem leaves it stopped, not failed" "$(systemctl --user is-active hamstack-mercury@dummy.service 2>/dev/null)" inactive
   hamstack start mercury@dummy >/dev/null 2>&1; wait_active mercury@dummy 20 || true
-  # xara: hamstack runs one the person installed and never downloads it. A stand-in on PATH answers --version; the
-  # dummy radio has no sound card, so the service stops at that check, which still shows the unit runs it.
-  expect_out "install xara explains instead of installing" "does not download xara.*github.com/NR5P/xara" hamstack install xara --yes
-  expect_out "install --list says you install xara" "xara .*you install it" hamstack install --list
+  # xara: hamstack builds it from source with cargo (the real build is slow and is run by hand, see
+  # docs/radios-and-sites.md); here, its plan. Then a stand-in on PATH answers --version; the dummy radio has no sound
+  # card, so the service stops at that check, which still shows the unit runs it.
+  rm -rf "$HOME/.local/share/hamstack/apps/xara" "$HOME/.local/bin/xara" "$HOME/.local/bin/xara-monitor" # a real build left by hand
+  expect_out "install xara plans a cargo build" "cargo build --release --locked -p xara \(" hamstack install xara --dry-run
+  expect_out "with --registered, the registered feature" "cargo build --release --locked -p xara --features registered" hamstack install xara --registered --dry-run
+  fails "a dry run does not save the registered choice" grep -q xara_registered_build "$HOME/.config/hamstack/config.json"
+  expect_out "install --list says xara is built from source" "xara .*built from source" hamstack install --list
   check "xara can be added before it is installed" hamstack rig set dummy alt xara
-  expect_out "switching to xara before it is installed is refused, saying where to get it" "keeps mercury: xara is not installed.*NR5P/xara" hamstack rig switch dummy xara
+  expect_out "switching to xara before it is installed is refused, saying how to get it" "keeps mercury: xara is not installed.*hamstack install xara" hamstack rig switch dummy xara
   check "and mercury keeps running" active mercury@dummy
-  expect_out "run says where to get it too" "hamstack does not download it.*NR5P/xara" hamstack run xara dummy
+  expect_out "run says how to get it too" "xara is not installed: run hamstack install xara" hamstack run xara dummy
   mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\n[ "$1" = --version ] && echo "xara 0.0.0" && exit 0\necho "$*" > "$HOME/xara-args"\nsleep 600\n' > "$HOME/.local/bin/xara"; chmod 755 "$HOME/.local/bin/xara"
   expect_out "an installed xara is found with its version" "xara +0\.0\.0" hamstack versions --offline
   hamstack rig switch dummy xara >/tmp/hamstack-switch.log 2>&1

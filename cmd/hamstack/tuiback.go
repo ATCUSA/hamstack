@@ -720,6 +720,7 @@ func (backend) Settings() []tui.Setting {
 		{Key: "web-password", Label: "Dashboard password", Value: "change", Kind: tui.SettingExec, Args: []string{"web", "password"}, Hint: "password entered in terminal; stored hashed"},
 
 		{Key: "pat", Label: "Pat (Winlink client)", Value: onOff(!cfg.NoPat), Kind: tui.SettingToggle, Hint: "run Pat as a service once a station (a callsign) is added"},
+		{Key: "xara-registered-build", Label: "xara: build with registered speeds", Value: onOff(cfg.XaraRegisteredBuild), Kind: tui.SettingToggle, Level: tui.SettingExpert, Hint: "for a VARA licence holder: xara is built with its registered feature the next time it is installed or updated; each rig still turns the speeds on (xara-registered)"},
 		{Key: "ui", Label: "Mercury's UI port on the network", Value: onOff(cfg.UI), Kind: tui.SettingToggle, Level: tui.SettingExpert, Hint: "the port the mercury-qt program connects to (not a web page): it listens on every interface with no password and no encryption; Settings, Network can hold it to this computer or the local network with the firewall (also turns Data2G's page on)"},
 		{Key: "grid", Label: "Grid square", Value: cfg.EffectiveGrid(), Kind: tui.SettingText, Hint: gridHint},
 	}
@@ -998,6 +999,21 @@ func (backend) SetSetting(key, value string) (string, error) {
 			}
 			return "Expert mode is off", nil
 		})
+	case "xara-registered-build":
+		return mutateOnly(func(cfg *config.Config) (string, error) {
+			switch value {
+			case "on":
+				cfg.XaraRegisteredBuild = true
+			case "off":
+				cfg.XaraRegisteredBuild = false
+			default:
+				cfg.XaraRegisteredBuild = !cfg.XaraRegisteredBuild
+			}
+			if cfg.XaraRegisteredBuild {
+				return "xara will be built with registered speeds the next time it is installed or updated (hamstack install xara --force)", nil
+			}
+			return "xara will be built without registered speeds the next time it is installed or updated", nil
+		})
 	case "pat":
 		return mutate(func(cfg *config.Config) (string, error) {
 			cfg.NoPat = !cfg.NoPat
@@ -1160,7 +1176,7 @@ func offerFirstRunSetup(in io.Reader, out io.Writer, needsSetup, interactive boo
 			_ = os.MkdirAll(filepath.Dir(marker), 0o755)
 			_ = os.WriteFile(marker, nil, 0o644)
 		}
-		fmt.Fprintln(out, "Okay. Start any time: hamstack setup winlink (terminal), or hamstack dashboard on (web dashboard).")
+		fmt.Fprintln(out, "Okay. Start any time: hamstack setup (terminal), or hamstack dashboard on (web dashboard).")
 		return nil
 	}
 	fmt.Fprintln(out)

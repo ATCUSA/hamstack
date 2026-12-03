@@ -149,21 +149,23 @@ type Server struct {
 	be  Backend
 	opt Options
 
-	mu        sync.Mutex
-	sessions  map[string]time.Time // hash of the login cookie -> expiry
-	who       map[string]loginOf   // hash of the login cookie -> its account; a login missing here is the owner's
-	lastSave  time.Time
-	pwPrint   string               // fingerprint of the owner's password, for logins made before accounts
-	pwCheck   time.Time            // when the accounts were last compared
-	failures  map[string][]failure // per address: wrong tries, each with the account it was against
-	pending   map[string]int       // password checks under way, per address: they count against the limit as they start
-	checking  chan struct{}        // at most two password checks at once: each is a deliberately slow hash
-	totpLast  map[string]int64     // account -> step of the last two-factor code accepted: a code works once
-	enrolling map[string]enrolling // account -> the two-factor key shown to it, until it confirms a code
-	enrollMu  sync.Mutex           // two-factor setup steps, one at a time
-	lockMu    sync.Mutex           // the radio locks; taken before s.mu, never inside it
-	locks     map[string]*radioLock
-	status    statusCache // the status screen's last answer
+	mu         sync.Mutex
+	sessions   map[string]time.Time // hash of the login cookie -> expiry
+	formPasses map[string]formPass  // by the pass's value: what lets Pat's sandboxed form windows through
+	formUses   uint64               // orders them, oldest first
+	who        map[string]loginOf   // hash of the login cookie -> its account; a login missing here is the owner's
+	lastSave   time.Time
+	pwPrint    string               // fingerprint of the owner's password, for logins made before accounts
+	pwCheck    time.Time            // when the accounts were last compared
+	failures   map[string][]failure // per address: wrong tries, each with the account it was against
+	pending    map[string]int       // password checks under way, per address: they count against the limit as they start
+	checking   chan struct{}        // at most two password checks at once: each is a deliberately slow hash
+	totpLast   map[string]int64     // account -> step of the last two-factor code accepted: a code works once
+	enrolling  map[string]enrolling // account -> the two-factor key shown to it, until it confirms a code
+	enrollMu   sync.Mutex           // two-factor setup steps, one at a time
+	lockMu     sync.Mutex           // the radio locks; taken before s.mu, never inside it
+	locks      map[string]*radioLock
+	status     statusCache // the status screen's last answer
 }
 
 const (

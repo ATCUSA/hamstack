@@ -65,6 +65,11 @@ func withoutCookie(header, name string) string {
 	return strings.Join(keep, "; ")
 }
 
+// withoutOwnCookies is a Cookie header without the dashboard's own cookies, which no modem or program is to see.
+func withoutOwnCookies(header string) string {
+	return withoutCookie(withoutCookie(header, cookieName), formCookie)
+}
+
 func isUpgrade(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 }
@@ -76,17 +81,27 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = target.Host
-			if c := withoutCookie(pr.In.Header.Get("Cookie"), cookieName); c != "" {
+			if c := withoutOwnCookies(pr.Out.Header.Get("Cookie")); c != "" {
 				pr.Out.Header.Set("Cookie", c)
 			} else {
 				pr.Out.Header.Del("Cookie")
 			}
+			if _, ok := pr.In.Context().Value(formPassKey{}).(string); ok {
+				pr.Out.Header.Del("Accept-Encoding") // the answer is edited
+			}
 		},
+		ModifyResponse: addFormPass,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			http.Error(w, p.Title+"'s page is not answering: is the modem running?", http.StatusBadGateway)
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p.Pat {
+			if as, ok := s.formRequest(r, p); ok {
+				proxy.ServeHTTP(w, as)
+				return
+			}
+		}
 		if !s.loggedIn(r) {
 			host, _, err := net.SplitHostPort(r.Host)
 			if err != nil {
@@ -171,8 +186,14 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 				}
 				return s.allowed(pageRule, r, a) == nil && s.holdsAll(a, lockRigs) && samePage() // never takes a rig back
 			}
-			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutCookie(r.Header.Get("Cookie"), cookieName))
+			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutOwnCookies(r.Header.Get("Cookie")))
 			return
+		}
+		if p.Pat && opensForm(r) {
+			var done bool
+			if r, done = s.giveFormPass(w, r, p); done {
+				return
+			}
 		}
 		proxy.ServeHTTP(w, r)
 	})

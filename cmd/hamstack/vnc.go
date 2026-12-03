@@ -208,6 +208,9 @@ func runVNC(name string) error {
 	}
 	select {
 	case <-appdone:
+		if ps := app.ProcessState; ps != nil && !ps.Success() { // else a program that fails at once looks like a clean stop
+			fmt.Fprintf(os.Stderr, "hamstack: %s stopped by itself (%s); its own messages, if any, are just above\n", a.Title, ps)
+		}
 	case <-xdone: // the display went away: nothing to show the program on
 	case <-sig:
 	}

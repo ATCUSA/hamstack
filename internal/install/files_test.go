@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -210,5 +211,27 @@ func TestDownloadStopsOnlyWhenNothingArrives(t *testing.T) {
 	err := Download(context.Background(), srv.URL+"/stalls", filepath.Join(dir, "stalls"), "")
 	if err == nil || !strings.Contains(err.Error(), "nothing arrived") {
 		t.Fatalf("a stalled download: %v", err)
+	}
+}
+
+// An AppImage's AppRun must run by its own path, not through a link in ~/.local/bin, or it cannot find its files.
+func TestLauncherRunsTheProgramByItsOwnPath(t *testing.T) {
+	dir := t.TempDir()
+	app := filepath.Join(dir, "apps", "ragtime")
+	os.MkdirAll(app, 0o755)
+	target := filepath.Join(app, "AppRun")
+	os.WriteFile(target, []byte("#!/bin/sh\necho \"$(dirname \"$0\") $*\"\n"), 0o755)
+	link := filepath.Join(dir, "bin", "ragtime")
+	os.MkdirAll(filepath.Dir(link), 0o755)
+	os.Symlink(target, link) // what an earlier install left
+	if err := writeLauncher(target, link); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(link, "a b").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != app+" a b" {
+		t.Errorf("got %q, want %q", got, app+" a b")
 	}
 }

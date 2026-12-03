@@ -13,6 +13,8 @@
 9. Tests use fakes for exec, files and rigctld, and fixtures captured from real systems. Never a real sound card, rigctld or radio in a test.
 10. Secrets never go in URLs, command lines, environment values or logs. Pass a file path; the file is mode 0600.
 ```
+
+**Exception to rule 10 (owner, 2026-12-03): the pass for Pat's form windows is in their address.** Pat serves forms sandboxed, so the dashboard's login cookie does not come with a submit. The pass can only fill in a draft in Pat's compose window (it sends and transmits nothing), ends with the login that made it, and is not forwarded to Pat or its log. A form's own scripts can read it, including those of a reply form in a received message, and the browser's history keeps the form window's address. A single-use pass was considered and not chosen.
 **Audio:** the thin audio monitor was removed from v1; v2 gets rigctlWeb's full one through hamgo on the plan's "move day".
 
 Kept up to date as we go: what is not working right, what needs verifying, what to improve, and what is planned. Newest

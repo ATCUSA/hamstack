@@ -44,7 +44,8 @@ CLOUDFLARE_ACCOUNT_ID=<account id> task site:deploy
 ```
 
 The domain is attached once in the Cloudflare dashboard (Workers, hamstack-site, Domains & Routes); deploys leave it
-alone. To use another domain, attach that one there instead (and change `site` in `astro.config.mjs`).
+alone. To use another domain, attach that one there instead, and change `site` in `astro.config.mjs` and the sitemap URL in
+`public/robots.txt`.
 
 ## Notes
 

@@ -251,25 +251,31 @@ every network interface (checked with ardopcf 1.0.4.1.3 in an incus container). 
 
 Its port is the one after ardopcf's data port (ARQ port + 2, or + 6 on a rig that also has a VARA-style modem).
 
-### A simulated radio
+### Demo mode: a simulated radio
 
-To try modems without a radio, use hamlib's dummy rig (it answers frequency, mode and PTT, and transmits nothing)
-with the kernel's ALSA loopback card, whose two ends are wired together. The "No radio" profile has no sound card at
-all, so the sound-card modems (xara, ardopcf) stop at once on it and say so. On a computer (or VM) where you may
-load kernel modules:
+To try modems without a radio, demo mode adds two rigs on hamlib's dummy radio (it answers frequency, mode and PTT,
+and transmits nothing), wired to each other through the kernel's ALSA loopback sound card: what one plays, the other
+hears. They are two stations on one simulated band.
 
 ```sh
-sudo modprobe snd-aloop pcm_substreams=1     # one substream per end, so each end has exactly one partner
-mkdir -p ~/.config/hamstack/profiles
-echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}}' > ~/.config/hamstack/profiles/simradio.json
-hamstack rig set a profile simradio
-hamstack rig set a audio plughw:CARD=Loopback,DEV=0   # a second rig on DEV=1 hears it
+hamstack demo on --modem xara      # or ardopcf, data2g, direwolf, mercury: one must be chosen
+hamstack demo                      # is it on, and with which modem
+hamstack demo off                  # the rigs removed, and what demo mode did to the system undone
 ```
 
-Containers cannot load the module. On the loopback card hamstack gives xara a 200 ms TX queue instead of its 40 ms
-default, which ran dry about ten times a second in a VM. Tested in the Pop!_OS VM: Direwolf to Direwolf both ways
-(scenario `simradio`), and xara to xara, Mercury to Mercury and ardopcf to ardopcf (scenario `hfpair`: one rig
-connects, sends a line, the other receives it). Pat through such a link is not tested yet.
+In the dashboard it is in Settings, Expert (Expert mode on): choose the modem and **Turn on**. It needs a station
+(the modems identify with its callsign). It shows its plan and asks first, because it loads a kernel module
+(`snd-aloop`, with one substream per end so each end has exactly one partner) and writes
+`/etc/modules-load.d/hamstack-demo.conf` and `/etc/modprobe.d/hamstack-demo.conf` so the card is there after a
+reboot. Turning it off removes those, and unloads the module only if demo mode loaded it. A container cannot load
+kernel modules, and a system install's service account may not: demo mode says so and changes nothing. The "No
+radio" profile has no sound card at all, so the sound-card modems stop at once on it and point here.
+
+The rigs are `sim-a` (the loopback card's first end) and `sim-b` (the other); switch their modem like any rig's. On
+the loopback card hamstack gives xara a 200 ms TX queue instead of its 40 ms default, which ran dry about ten times a
+second in a VM. Tested in the Pop!_OS VM (scenario `hfpair`): demo mode on and off, and xara to xara, Mercury to
+Mercury and ardopcf to ardopcf, one rig connecting and sending a line and the other receiving it; Direwolf to Direwolf
+(scenario `simradio`). Only on the Pop!_OS VM's kernel so far; Pat through such a link is not tested yet.
 
 ### Mercury's screen: Mercury UI
 

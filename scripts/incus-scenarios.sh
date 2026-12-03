@@ -924,26 +924,26 @@ sc_simradio() {
   hamstack stop >/dev/null 2>&1
 }
 
-# HF modem pairs over the simulated radio (the loopback card, as simradio): for xara, Mercury and ardopcf in turn, b
-# listens, a connects and sends a line, b must receive it. xara and Mercury take VARA-style commands; ardopcf takes
-# ARDOP's (and its data frames carry a 2-byte length). VM only, like simradio.
+# Demo mode and HF modem pairs over it (hamstack demo on: two rigs on the simulated radio, wired together through the
+# kernel's loopback card): for xara, Mercury and ardopcf in turn, sim-b listens, sim-a connects and sends a line, sim-b
+# must receive it. xara and Mercury take VARA-style commands; ardopcf takes ARDOP's (its data frames carry a 2-byte
+# length). The pairs need the VM; in a container only the refusal is checked.
 sc_hfpair() {
   reset
-  sudo modprobe snd-aloop pcm_substreams=1 2>/dev/null
-  if ! grep -q Loopback /proc/asound/cards 2>/dev/null; then
-    echo "SKIP: HF modem pairs (no ALSA loopback card: a container cannot load snd-aloop; run it in the VM)"
+  hamstack station add home --callsign K0TEST >/dev/null 2>&1
+  hamstack pat off >/dev/null 2>&1
+  if systemd-detect-virt -q -c; then
+    expect_out "demo mode is refused in a container, and says why" "container cannot load kernel modules" hamstack demo on --modem xara --yes
+    expect_out "and nothing was added" "Demo mode is off" hamstack demo
     return
   fi
   hamstack install hamlib mercury ardopcf xara --yes </dev/null >/tmp/hamstack-hfpair-install.log 2>&1
   eq "hamlib, Mercury, ardopcf and xara install" "$?" 0
-  mkdir -p ~/.config/hamstack/profiles
-  echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}, "notes": "For tests: nothing is transmitted."}' >~/.config/hamstack/profiles/simradio.json
-  hamstack station add home --callsign K0TEST >/dev/null 2>&1
-  hamstack pat off >/dev/null 2>&1
-  hamstack rig add a --profile simradio --modem xara >/dev/null 2>&1
-  hamstack rig add b --profile simradio --modem xara >/dev/null 2>&1
-  hamstack rig set a audio plughw:CARD=Loopback,DEV=0 >/dev/null 2>&1
-  hamstack rig set b audio plughw:CARD=Loopback,DEV=1 >/dev/null 2>&1
+  expect_out "demo mode wants a modem chosen, none assumed" "choose the modem" hamstack demo on --yes
+  hamstack demo on --modem xara --yes </dev/null >/tmp/hamstack-demo-on.log 2>&1
+  eq "demo mode turns on" "$?" 0
+  expect_out "with two rigs on the loopback card's two ends" "sim-b +Simulated radio.*Loopback" hamstack rigs
+  expect_out "and says it is on" "Demo mode is on: rigs sim-a \(xara\), sim-b \(xara\)" hamstack demo
   cat >/tmp/hf-link.py <<'PY'
 # B listens, A connects, A sends a line on its data port, B must receive it. argv: vara|ardop A_CMD B_CMD SECONDS
 import socket, sys, time, select
@@ -981,12 +981,16 @@ PY
   for m in xara mercury ardopcf; do
     proto=vara; [ "$m" = ardopcf ] && proto=ardop
     hamstack stop >/dev/null 2>&1
-    hamstack rig set a modem $m >/dev/null 2>&1; hamstack rig set b modem $m >/dev/null 2>&1
+    hamstack rig set sim-a modem $m >/dev/null 2>&1; hamstack rig set sim-b modem $m >/dev/null 2>&1
     hamstack start >/tmp/hamstack-hfpair-start.log 2>&1
     for i in $(seq 1 30); do ss -ltn | grep -q ':8300 ' && ss -ltn | grep -q ':8310 ' && break; sleep 1; done
-    eq "both rigs run $m on the loopback card" "$(systemctl --user is-active hamstack-$m@a hamstack-$m@b | sort -u)" active
+    eq "both rigs run $m on the loopback card" "$(systemctl --user is-active hamstack-$m@sim-a hamstack-$m@sim-b | sort -u)" active
     expect_out "b receives what a sends, over a $m connection" "B RECEIVED: hello over the simulated link" timeout 280 python3 /tmp/hf-link.py $proto 8300 8310 240
   done
+  hamstack demo off --yes </dev/null >/tmp/hamstack-demo-off.log 2>&1
+  eq "demo mode turns off" "$?" 0
+  expect_no "and its rigs are gone" "sim-a|sim-b" hamstack rigs
+  check "and its boot file too" test ! -e /etc/modules-load.d/hamstack-demo.conf
   hamstack stop >/dev/null 2>&1
 }
 

@@ -130,6 +130,13 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - [x] xara to xara, Mercury to Mercury and ardopcf to ardopcf over the loopback card (2026-12-02): b listens, a
     connects and sends a line, b receives it. Scenario `hfpair`, 7/7 in the Pop!_OS VM (xara at 175 bps, Mercury at
     3703, ardopcf at 2000 Hz bandwidth). On the loopback card xara gets a 200 ms TX queue (its 40 ms default ran dry).
+  - [x] Demo mode (owner, 2026-12-02): `hamstack demo on --modem M|off|status` and Settings, Expert in the dashboard
+    (turning it on kept for Expert mode, by action; off always allowed). Rigs sim-a and sim-b on the built-in
+    `simradio` profile, on the loopback card's two ends; the module and its two /etc files go in the ledger, so
+    `demo off` and `hamstack uninstall` undo only what demo mode did. Refused, with nothing changed, without a modem
+    choice, a station, in a container, on a system install, or with the rigs already there. Scenario `hfpair` uses it:
+    14/14 in the Pop!_OS VM, the refusal 2/2 in Debian; the dashboard's API checked in Debian (Expert gate, plan,
+    refusal). The card itself not clicked in a browser; only the Pop!_OS VM's kernel.
   - [ ] Pat connecting through them (two Pats, or Pat and a modem in listen mode).
   - [ ] A "Simulated radio" profile and a dashboard way to set up the pair, for trying modems at home.
   - [ ] Noise and fading on the path, for tests closer to a real band.

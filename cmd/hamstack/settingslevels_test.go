@@ -132,3 +132,17 @@ func TestEffectiveReach(t *testing.T) {
 		}
 	}
 }
+
+// Demo mode is gated by its action names, whatever the value: no empty or odd value gets past Expert mode.
+func TestDemoModeIsExpertOnly(t *testing.T) {
+	if expertOnly(web.ManagementRequest{Action: "demo.off"}) {
+		t.Error("turning demo mode off only removes things: it is not kept for Expert mode")
+	}
+	for _, a := range []string{"demo.plan", "demo.run"} {
+		for _, v := range []string{"", "off", "default", "xara"} {
+			if !expertOnly(web.ManagementRequest{Action: a, Value: v}) {
+				t.Errorf("%s %q is not kept for Expert mode", a, v)
+			}
+		}
+	}
+}

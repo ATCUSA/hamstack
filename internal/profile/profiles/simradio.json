@@ -1,0 +1,7 @@
+{
+  "id": "simradio",
+  "name": "Simulated radio (demo mode: hamlib dummy rig on the kernel's loopback sound card)",
+  "rig": {"model": 1},
+  "audio": {},
+  "notes": "For demo mode (hamstack demo on): two rigs wired together through the ALSA loopback card. Nothing is transmitted."
+}

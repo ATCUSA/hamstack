@@ -48,6 +48,8 @@ type managementState struct {
 	Activities  []activity.Activity  // the guided setup's choices
 	Winlink     []activity.Modem     // how Pat reaches Winlink, with a radio
 	NeedsSetup  bool                 // nothing set up yet: the dashboard offers the guided setup
+	Demo        string               // the modem demo mode's rigs run; "" when it is off
+	DemoModems  []string             // what demo mode offers
 }
 
 type catalogCategory struct{ ID, Title string }
@@ -60,7 +62,7 @@ func (webBackend) ManagementState() any {
 		packet[rig.ID] = rig.Packet
 	}
 	return managementState{Rigs: b.Rigs(), Sites: b.Sites(), Stations: b.Stations(), Devices: b.Devices(), Programs: b.Programs(), Settings: b.Settings(), Profiles: b.Profiles(), Network: b.Network(), GPS: cfg.GPS, Packet: packet, Dashboard: cfg.Web, Updates: updates.Fresh(), Maintenance: maintenanceStatus(), System: gatherSystemInfo(), Launchers: installedLaunchers(), Categories: catalogCategories(), Modems: config.ModemChoices,
-		Activities: activity.All, Winlink: activity.WinlinkModems(true), NeedsSetup: b.NeedsSetup()}
+		Activities: activity.All, Winlink: activity.WinlinkModems(true), NeedsSetup: b.NeedsSetup(), Demo: demoState(cfg), DemoModems: demoModems}
 
 }
 
@@ -76,6 +78,8 @@ func expertOnly(r web.ManagementRequest) bool {
 		return r.ID == "ui" && !loadCfg().UI || strings.HasSuffix(r.ID, ":xara-registered") && r.Value != "off" && r.Value != "default" || r.ID == "xara-registered-build" && r.Value != "off" && r.Value != "default" && !loadCfg().XaraRegisteredBuild
 	case "rig.set":
 		return (r.Value == "xara-registered" || r.Value == "xara_registered") && r.Extra == "on"
+	case "demo.plan", "demo.run": // by action, not by value: no value can get past it. Turning it off is not kept.
+		return true
 	}
 	return false
 }
@@ -489,6 +493,8 @@ func (webBackend) Manage(r web.ManagementRequest) (any, error) {
 		return installJob(r)
 	case "program.bulk":
 		return bulkJob(r)
+	case "demo.plan", "demo.run", "demo.off":
+		return demoJob(r)
 	case "setup.plan", "setup.run":
 		return setupJob(r)
 	case "app.open":

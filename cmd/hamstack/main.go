@@ -22,6 +22,7 @@ const usage = `hamstack - install and manage ham radio software on Linux, at the
 
 Usage:
   hamstack version                   build identity
+  hamstack demo [on --modem M | off]                 two simulated radios wired together (kernel loopback card): try modems with no radio
   hamstack report [--since T] [--until T] [--lines N] [FILE]   a zip for a bug report: logs, configs, doctor, devices; callsigns, names and secrets hidden
   hamstack updates                   shared installed-app and hamstack release inventory
   hamstack updates self [--dry-run] [--yes]   verified self-update with rollback binary
@@ -225,6 +226,8 @@ func main() {
 		err = cmdLaunch(args)
 	case "logs":
 		err = cmdLogs(args)
+	case "demo":
+		err = cmdDemo(args)
 	case "report":
 		err = cmdReport(args)
 	case "help", "-h", "--help":

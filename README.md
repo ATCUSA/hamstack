@@ -6,6 +6,12 @@ current builds instead of stale distribution packages, their configuration writt
 systemd user service, from a terminal or a browser dashboard.
 Early development; see the roadmap below.
 
+| Terminal interface | Browser dashboard |
+| --- | --- |
+| ![The terminal interface's Services tab: rig control and Direwolf waiting for a radio, Pat and the dashboard active](site/public/screenshots/tui-services.png) | ![The dashboard's guided setup: an IC-7300, FT8 and Winlink, with the Winlink modems listed in alphabetical order](site/public/screenshots/web-setup.png) |
+
+Screenshots from a test container with no radio attached; more in [site/public/screenshots](site/public/screenshots).
+
 ## Quick start
 Run `hamstack` in a terminal. On a fresh install it asks how you want to use it:
 
@@ -24,13 +30,17 @@ Direwolf packet, Mercury, xara, or the internet). Then the programs, with what t
 dashboard has the same setup (Settings, Rigs, Guided setup; the overview links to it while nothing is set up), and
 without questions: `hamstack setup --radio ic7300 --activities ft8,winlink --winlink-modem ardopcf --callsign N0CALL`.
 The guided setup compares the distribution's hamlib and Direwolf with the newest release and lets you choose whether to build
-the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib).
+the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib). For the
+other programs, when the distribution's package is older than upstream's release, it asks which to install and suggests
+the newer one built from source; the dashboard's install plan shows both versions.
 
     go build -o bin/hamstack ./cmd/hamstack
     ./bin/hamstack setup          # guided: radio, what you want to do, programs, callsign, install, services, check, start
     ./bin/hamstack                        # the single-window interface (see below)
 
-No radio? Choose the `dummy` radio profile to try everything without transmitting.
+No radio? Choose "No radio" to set up and install the programs; the sound-card modems need a sound card, so try them
+with demo mode instead: `hamstack demo on --modem MODEM` (ardopcf, data2g, direwolf, mercury or xara) adds two simulated radios wired together through the kernel's
+loopback sound card (not in a container; nothing is transmitted).
 
 Individual commands (all documented in `hamstack help`):
 

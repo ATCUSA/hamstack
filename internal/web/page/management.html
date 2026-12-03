@@ -125,7 +125,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const call=el("input",{placeholder:"Callsign (for Winlink and the modems)",autocomplete:"off"}),grid=el("input",{placeholder:"Grid square, like FN31pr (optional)",autocomplete:"off"});
   const refresh=()=>{
    const chosen=acts.filter(x=>x.cb.checked).map(x=>x.a);
-   modemBox.hidden=!(radio.value&&chosen.some(a=>a.ID==="winlink"));
+   modemBox.hidden=!(radio.value&&chosen.some(a=>a.ID==="winlink"));modemBox.style.display=modemBox.hidden?"none":"grid"; // its inline display beats [hidden]
    const next=new Map();
    for(const p of new Set(chosen.flatMap(a=>a.Programs||[])))next.set(p,progs.get(p)||el("input",{type:"checkbox",checked:true}));
    progs=next;

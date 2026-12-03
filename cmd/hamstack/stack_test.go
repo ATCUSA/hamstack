@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/ATCUSA/hamstack/internal/config"
+	"github.com/ATCUSA/hamstack/internal/profile"
 	"github.com/ATCUSA/hamstack/internal/units"
+	"github.com/ATCUSA/hamstack/internal/usbdev"
 )
 
 // units remove must stop every kind of service, and stop each rig's clients before its rigctld: rigctld
@@ -56,5 +58,18 @@ func TestStopTimeoutIsBoundedForEveryUnitThatTalksToARig(t *testing.T) {
 		if !strings.Contains(text, "TimeoutStopSec=10") {
 			t.Errorf("%s must bound its stop time, or a service with a client attached costs 90 seconds:\n%s", name, text)
 		}
+	}
+}
+
+// A serial radio with no port assigned is not there, as its rigctld will say on start; the dummy radio always is.
+func TestRigHardwarePresentNeedsAPort(t *testing.T) {
+	var ic, dummy profile.Profile
+	ic.Rig.Model, ic.Rig.Baud = 3073, 115200
+	dummy.Rig.Model = 1
+	if rigHardwarePresent(config.Rig{ID: "hf"}, ic, usbdev.Snapshot{}) {
+		t.Error("an IC-7300 with no serial port assigned counts as present")
+	}
+	if !rigHardwarePresent(config.Rig{ID: "d"}, dummy, usbdev.Snapshot{}) {
+		t.Error("the dummy radio counts as missing")
 	}
 }

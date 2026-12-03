@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -75,17 +76,29 @@ func autoSetupApp(a apps.App, cfg config.Config) []string {
 // when it left everything alone.
 func seedRadioApp(a apps.App, cfg config.Config) (string, error) {
 	switch a.Name {
-	case "wsjtx", "js8call", "fldigi":
+	case "wsjtx", "js8call", "fldigi", "ragtime":
 	default:
-		return "", nil
-	}
-	rig, ok := seedRig(cfg)
-	if !ok {
 		return "", nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
+	}
+	if a.Name == "ragtime" { // its ports follow from the rig's settings, so no rig control has to be answering
+		rig, chg, err := seedRagtime(seedPath(a, home), cfg)
+		if err != nil || chg == nil {
+			return "", err
+		}
+		chg.For = a.Name
+		note := ragtimeNote(rig, chg.Edits)
+		if err := ledger.Add(home, *chg); err != nil {
+			note += fmt.Sprintf(" (could not record this for 'hamstack uninstall': %v)", err)
+		}
+		return note, nil
+	}
+	rig, ok := seedRig(cfg)
+	if !ok {
+		return "", nil
 	}
 	st, _ := cfg.ActiveStation()
 	var chg *ledger.Change
@@ -149,10 +162,8 @@ func seedQtIni(path string, rig config.Rig, call, grid string) (*ledger.Change, 
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
-		if bak := path + ".hamstack-bak"; !fileExists(bak) { // the file as it was before hamstack touched it
-			if err := os.WriteFile(bak, old, mode); err != nil {
-				return nil, err
-			}
+		if err := backupBeforeEdit(path, old, mode); err != nil {
+			return nil, err
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -163,6 +174,31 @@ func seedQtIni(path string, rig config.Rig, call, grid string) (*ledger.Change, 
 		return nil, err
 	}
 	return &ledger.Change{Kind: ledger.AppConfig, Role: ledger.Support, Path: path, Edits: edits, Sum: sumOf(out)}, nil
+}
+
+// backupBeforeEdit keeps the copy Undo restores: the file as it was before hamstack touched it, and again whenever the
+// program has saved it since hamstack last wrote it. Undo goes newest first and restores the copy only while the file
+// is as hamstack left it, so a copy older than the program's own save would throw that save away.
+func backupBeforeEdit(path string, old []byte, mode os.FileMode) error {
+	bak := path + ".hamstack-bak"
+	if fileExists(bak) {
+		last := ""
+		if home, err := os.UserHomeDir(); err == nil {
+			changes, _ := ledger.Load(home)
+			for _, c := range changes {
+				if c.Kind == ledger.AppConfig && c.Path == path {
+					last = c.Sum
+				}
+			}
+		}
+		if last == "" || sumOf(old) == last {
+			return nil // nothing saved since hamstack's last write: the older copy is still the one to go back to
+		}
+	}
+	if err := os.WriteFile(bak, old, mode); err != nil {
+		return fmt.Errorf("could not keep a copy of %s before changing it (%w): check the folder's permissions and free space, then try again", path, err)
+	}
+	return nil
 }
 
 // iniGet reads a key of a section from the text of a Qt settings file.
@@ -311,11 +347,12 @@ func revertAppConfig(c ledger.Change) (string, error) {
 			}
 			continue
 		}
-		if v, ok := iniGet(text, "Configuration", e.Key); ok && v == e.New {
+		section := cmp.Or(e.Section, "Configuration")
+		if v, ok := iniGet(text, section, e.Key); ok && v == e.New {
 			if e.Old == "" {
-				text = iniDel(text, "Configuration", e.Key)
+				text = iniDel(text, section, e.Key)
 			} else {
-				text = iniSet(text, "Configuration", [][2]string{{e.Key, e.Old}})
+				text = iniSet(text, section, [][2]string{{e.Key, e.Old}})
 			}
 			n++
 		}

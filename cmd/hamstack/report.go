@@ -166,11 +166,13 @@ func buildReport(req web.ReportRequest, lines int) ([]byte, error) {
 	for _, f := range patFields {
 		keys = append(keys, f.Key)
 	}
+	var shownCalls, shownGrids []string // what the body below prints, hidden even if Pat's file changes before the end
 	for _, st := range cfg.Stations {
 		if st.PatConfig == "" || !fileExists(st.PatConfig) {
 			continue
 		}
 		vals, err := patcfg.Fields(st.PatConfig, keys)
+		shownCalls, shownGrids = append(shownCalls, vals["mycall"]), append(shownGrids, vals["locator"])
 		var b strings.Builder
 		fmt.Fprintf(&b, "# The Pat settings hamstack manages, from %s (nothing else in the file is read)\n", st.PatConfig)
 		if err != nil {
@@ -182,6 +184,7 @@ func buildReport(req web.ReportRequest, lines int) ([]byte, error) {
 		add("config/pat/"+st.ID+".txt", b.String())
 	}
 	id := reportIdentity(cfg)
+	id.Callsigns, id.Grids = append(id.Callsigns, shownCalls...), append(id.Grids, shownGrids...)
 	if now, err := config.Load(); err == nil { // changed while the report was being made: hide both versions
 		later := reportIdentity(now)
 		id.Callsigns, id.Grids = append(id.Callsigns, later.Callsigns...), append(id.Grids, later.Grids...)
@@ -245,6 +248,11 @@ func reportIdentity(cfg config.Config) report.Identity {
 	id := report.Identity{Grids: []string{cfg.Grid}}
 	for _, s := range cfg.Stations {
 		id.Callsigns = append(id.Callsigns, s.Callsign)
+		// Pat's own callsign and locator can differ from anything in hamstack's config.
+		if vals, err := patcfg.Fields(s.PatConfig, []string{"mycall", "locator"}); err == nil {
+			id.Callsigns = append(id.Callsigns, vals["mycall"])
+			id.Grids = append(id.Grids, vals["locator"])
+		}
 	}
 	for _, r := range cfg.Rigs {
 		id.Callsigns = append(id.Callsigns, r.Packet.Call)

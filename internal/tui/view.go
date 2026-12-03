@@ -677,7 +677,7 @@ func (m model) help() string {
 	case tDevices:
 		return "a use for a rig · i identify a rig's radio · " + base
 	case tPrograms:
-		return "o open app · i install/update · s build from source · I choose programs to install · r check upstream · " + base
+		return "o open app · i install/update/reinstall · s build from source · x remove · I choose programs to install · r check upstream · " + base
 	case tSettings:
 		return "enter change · D back to default · " + base
 	case tDoctor:

@@ -491,6 +491,8 @@ func (webBackend) Manage(r web.ManagementRequest) (any, error) {
 		return webInstall(r)
 	case "program.install":
 		return installJob(r)
+	case "program.remove":
+		return removeJob(r)
 	case "program.bulk":
 		return bulkJob(r)
 	case "demo.plan", "demo.run", "demo.off":

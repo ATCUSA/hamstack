@@ -514,13 +514,19 @@ func (m model) keysPrograms(s string) (model, tea.Cmd) {
 			m.status, m.statusErr = p.Name+" is managed by your package manager: "+p.UpdateHint, false
 			return m, nil
 		}
-		return m.confirmExec(p.Name+" is up to date. Reinstall it anyway?", "install", p.Name, "--force"), nil
+		return m.confirmExec(p.Name+" is up to date. Install it again (a source build is built again)?", "reinstall", p.Name), nil
 	case "s":
 		if !p.CanSource {
 			m.status, m.statusErr = p.Name+" cannot be built from source by hamstack (it has no source recipe, or is always built that way)", true
 			return m, nil
 		}
 		return m.confirmExec("Build "+p.Name+" from source (installs compilers; slow)?", "install", p.Name, "--from-source"), nil
+	case "x":
+		if !p.Removable {
+			m.status, m.statusErr = "hamstack has no record of installing "+p.Name+", so it does not remove it: use your package manager", true
+			return m, nil
+		}
+		return m.confirmExec("Remove "+p.Name+"? The plan is shown first", "remove", p.Name), nil
 	}
 	return m, nil
 }

@@ -6,6 +6,12 @@ current builds instead of stale distribution packages, their configuration writt
 systemd user service, from a terminal or a browser dashboard.
 Early development; see the roadmap below.
 
+| Terminal interface | Browser dashboard |
+| --- | --- |
+| ![The terminal interface's Services tab: rig control and Direwolf waiting for a radio, Pat and the dashboard active](site/public/screenshots/tui-services.png) | ![The dashboard's guided setup: an IC-7300, FT8 and Winlink, with the Winlink modems listed in alphabetical order](site/public/screenshots/web-setup.png) |
+
+Screenshots from a test container with no radio attached; more in [site/public/screenshots](site/public/screenshots).
+
 ## Quick start
 Run `hamstack` in a terminal. On a fresh install it asks how you want to use it:
 
@@ -24,18 +30,24 @@ Direwolf packet, Mercury, xara, or the internet). Then the programs, with what t
 dashboard has the same setup (Settings, Rigs, Guided setup; the overview links to it while nothing is set up), and
 without questions: `hamstack setup --radio ic7300 --activities ft8,winlink --winlink-modem ardopcf --callsign N0CALL`.
 The guided setup compares the distribution's hamlib and Direwolf with the newest release and lets you choose whether to build
-the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib).
+the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib). For the
+other programs, when the distribution's package is older than upstream's release, it asks which to install and suggests
+the newer one built from source; the dashboard's install plan shows both versions.
 
     go build -o bin/hamstack ./cmd/hamstack
     ./bin/hamstack setup          # guided: radio, what you want to do, programs, callsign, install, services, check, start
     ./bin/hamstack                        # the single-window interface (see below)
 
-No radio? Choose the `dummy` radio profile to try everything without transmitting.
+No radio? Choose "No radio" to set up and install the programs; the sound-card modems need a sound card, so try them
+with demo mode instead: `hamstack demo on --modem MODEM` (ardopcf, data2g, direwolf, mercury or xara) adds two simulated radios wired together through the kernel's
+loopback sound card (not in a container; nothing is transmitted).
 
 Individual commands (all documented in `hamstack help`):
 
     hamstack install [PROGRAM...|all] [--list] [--from-source] [--dry-run] [--yes]   # no names: choose from the list; shows every command first
     hamstack update [--dry-run]            # versions vs upstream; updates what hamstack installed
+    hamstack reinstall PROGRAM             # install again the same way (a source build is rebuilt, e.g. xara --registered)
+    hamstack remove PROGRAM [--dry-run]    # take out what hamstack installed for one program (plan shown first)
     hamstack versions                      # installed vs latest upstream
     hamstack doctor                        # checks with a fix for each problem
     hamstack units install | status | start | stop | logs ...
@@ -158,7 +170,11 @@ Ragtime (chat, file transfer and voice over Data2G, and over other KISS modems s
 suggested with Data2G. On x86-64 hamstack downloads its release AppImage (sha256-checked, needs glibc 2.39 or newer)
 and unpacks it once into its app folder with `unsquashfs` (squashfs-tools, installed if missing), never running the download, so it needs no FUSE; on other machines (a Raspberry Pi) it is built from
 source (`hamstack install ragtime`; upstream builds on Ubuntu 24.04 and Fedora 44, and the Arch dependencies are
-untested). Its releases are betas, which hamstack takes as the newest release.
+untested). Its releases are betas, which hamstack takes as the newest release. When Ragtime starts from its menu entry
+or the dashboard, hamstack points its modem and rig control ports at your first switched-on Data2G rig, but only ports
+that are unset or still Ragtime's defaults on this computer (the Apps page shows the change and can undo it). Seen on a
+Raspberry Pi: once the rig's modem ports were put in its settings file by hand, Ragtime connected to Data2G. hamstack
+writing them is only unit-tested, and nothing was sent over the air.
 
 A source build shows what it will install and where it downloads from first. Programs that cannot print their version without a display (the Qt
 applications) have it read from the package database, or from a record hamstack keeps for its own builds.
@@ -509,7 +525,7 @@ filled in: they cannot be worked out reliably, so pick them in the program once.
 
 Each program was started against a dummy rigctld and read its frequency and mode from these settings. Keying was
 not tried: look once at the PTT method (WSJT-X and JS8Call: Settings, Radio; fldigi: Configure, Rig control,
-Hamlib) before you transmit. `hamstack uninstall` takes the radio keys out again, only while they still hold what
+Hamlib) before you transmit. (Ragtime gets only its ports: see its paragraph under programs.) `hamstack uninstall` takes the radio keys out again, only while they still hold what
 hamstack wrote, and leaves the rest of the program's settings alone.
 
 ## Choosing a radio

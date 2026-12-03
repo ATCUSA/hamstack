@@ -349,3 +349,28 @@ func TestIniSetCreatesAndReplaces(t *testing.T) {
 		t.Error("keys of other sections must not be found")
 	}
 }
+
+// Ragtime (or any program) saving its settings between two setups: Undo of the second must give back that save, not
+// the copy from before the first setup.
+func TestBackupFollowsTheProgramsOwnSave(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, "Ragtime.conf")
+	write := func(s string) { t.Helper(); os.WriteFile(path, []byte(s), 0o644) }
+	bak := func() string { b, _ := os.ReadFile(path + ".hamstack-bak"); return string(b) }
+
+	write("Speaker=x\n")
+	if err := backupBeforeEdit(path, []byte("Speaker=x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	write("Speaker=x\nKissPort=8102\n") // hamstack's first setup
+	ledger.Add(home, ledger.Change{Kind: ledger.AppConfig, Path: path, Sum: sumOf([]byte("Speaker=x\nKissPort=8102\n"))})
+	if err := backupBeforeEdit(path, []byte("Speaker=x\nKissPort=8102\n"), 0o644); err != nil || bak() != "Speaker=x\n" {
+		t.Errorf("nothing saved since: the original copy must stay, got %q %v", bak(), err)
+	}
+	saved := "Speaker=y\nKissPort=8102\n" // the program saves
+	write(saved)
+	if err := backupBeforeEdit(path, []byte(saved), 0o644); err != nil || bak() != saved {
+		t.Errorf("after the program's own save the copy must be that save, got %q %v", bak(), err)
+	}
+}

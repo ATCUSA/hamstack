@@ -72,7 +72,9 @@ document.addEventListener("DOMContentLoaded", () => {
     el("div",{style:"display:flex;gap:8px;justify-content:flex-end"},el("button",{type:"button",textContent:"Cancel",onclick:()=>done(false)}),el("button",{type:"button",className:"primary",textContent:"Next",onclick:()=>done(true)}))));
   dlg.addEventListener("cancel",e=>{e.preventDefault();done(false)});document.body.append(dlg);dlg.showModal();
  });
- const installProgram=async (name,isInstalled,source=false)=>{if(name==="xara"&&!await askXaraBuild())return;try{const plan=await api("program.plan",isInstalled?"update":"",name,source?"source":"");const head=String(plan||"").split("\n").slice(0,14).join("\n");if(await askConfirm((isInstalled?"Update ":"Install ")+name+(source?", built from source":"")+"?\n\n"+head+"\n\nIt runs in the background; progress and output show under Activity."))startedJob(await api("program.install",isInstalled?"update":"",name,source?"source":"",true))}catch(e){}};
+ // Remove: the plan first (what goes, what stays), then the job runs exactly that plan.
+ const removeProgram=async name=>{try{const plan=await api("program.remove",name);if(await askConfirm("Remove "+name+"?\n\n"+plan,"Remove",true))startedJob(await api("program.remove",name,"",plan,true))}catch(e){}};
+ const installProgram=async (name,isInstalled,source=false,ask=true)=>{if(name==="xara"&&ask&&!await askXaraBuild())return;try{const plan=await api("program.plan",isInstalled?"update":"",name,source?"source":"");const head=String(plan||"").split("\n").slice(0,14).join("\n");if(await askConfirm((isInstalled?"Update ":"Install ")+name+(source?", built from source":"")+"?\n\n"+head+"\n\nIt runs in the background; progress and output show under Activity."))startedJob(await api("program.install",isInstalled?"update":"",name,source?"source":"",true))}catch(e){}};
  const updateSelfFlow=async ()=>{if(await askConfirm("Install the latest checksummed hamstack release? The current program is kept so you can roll back to it. It runs in the background; you are asked about restarting when it is done.")){try{startedJob(await api("updates.self","","","",true))}catch(e){}}};
  const picked=new Map(); // programs ticked for a bulk update: name -> "update" or "source"
  // When a job finishes: offer the restart after a hamstack update, and refresh what the page knows.
@@ -125,7 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const call=el("input",{placeholder:"Callsign (for Winlink and the modems)",autocomplete:"off"}),grid=el("input",{placeholder:"Grid square, like FN31pr (optional)",autocomplete:"off"});
   const refresh=()=>{
    const chosen=acts.filter(x=>x.cb.checked).map(x=>x.a);
-   modemBox.hidden=!(radio.value&&chosen.some(a=>a.ID==="winlink"));
+   modemBox.hidden=!(radio.value&&chosen.some(a=>a.ID==="winlink"));modemBox.style.display=modemBox.hidden?"none":"grid"; // its inline display beats [hidden]
    const next=new Map();
    for(const p of new Set(chosen.flatMap(a=>a.Programs||[])))next.set(p,progs.get(p)||el("input",{type:"checkbox",checked:true}));
    progs=next;
@@ -307,7 +309,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
    }
    if(u.name!=="hamstack"&&p.Rollback==="distro")acts.push(button("Go back to the distribution's version",async ()=>{if(await askConfirm("Remove hamstack's build of "+u.name+" from ~/.local? Programs then use the version your package manager installed."))act("program.rollback",u.name,"","",true)}));
-   if(u.name!=="hamstack"&&p.Rollback==="remove")acts.push(button("Remove hamstack's copy",async ()=>{if(await askConfirm("Remove hamstack's copy of "+u.name+" from ~/.local? There is no other copy on this computer, so the program will be uninstalled. Its data (settings, logs, mail) is not touched."))act("program.rollback",u.name,"","",true)}));
+   if(u.name!=="hamstack"&&p.Rollback&&!(u.status==="update available"||u.status==="newer upstream, not packaged yet"))acts.push(button(p.CanSource||u.name==="xara"?"Rebuild…":"Reinstall…",()=>installProgram(u.name,true,false)));
+   if(u.name!=="hamstack"&&p.Removable)acts.push(button("Remove…",()=>removeProgram(u.name)));
    panel.append(item(u.name,summary,acts,...notes.map(([cls,t])=>el("p",{className:cls+" explain",textContent:t}))));
   }
  }
@@ -353,7 +356,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const now=v=>v==="on"?"On":v==="off"?"Off":v;
     const state=v=>now(v)+(r.Changed?" (default: "+r.Default+")":r.Default?" (the default)":"");
     const back=r.Changed?button("Back to default",()=>act("setting.set",r.Key,"default")):null;
-    if(r.Kind==="toggle"){into.append(item(r.Label,state(r.Value)+" · "+r.Hint,[button(r.Value==="on"?"Turn off":"Turn on",()=>act("setting.set",r.Key,r.Value==="on"?"off":"on")),back]));return}
+    // xara's build setting only matters when xara is built: with xara installed, offer that build right away.
+    const rebuildXara=async()=>{if(r.Key==="xara-registered-build"&&(data.Settings||[]).find(s=>s.Key===r.Key)?.Value!==r.Value&&(data.Programs||[]).some(p=>p.Name==="xara"&&p.Installed)&&await askConfirm("Rebuild xara now, "+(r.Value==="on"?"without":"with")+" registered speeds? Until then the installed xara stays as it was built.","Review the rebuild"))installProgram("xara",true,false,false)};
+    if(r.Kind==="toggle"){into.append(item(r.Label,state(r.Value)+" · "+r.Hint,[button(r.Value==="on"?"Turn off":"Turn on",async()=>{await act("setting.set",r.Key,r.Value==="on"?"off":"on");await rebuildXara()}),back]));return}
     const value=input(r.Label,r.Value),f=hid(form("Save",[[r.Label,value]],()=>act("setting.set",r.Key,value.value)));into.append(item(r.Label,state(r.Value||"not set")+" · "+r.Hint,[pencil(f),back],f));
    };
    const sites=(data.Sites||[]).length>0; // without a site the grid has no other home, so it stays here
@@ -446,7 +451,7 @@ document.addEventListener("DOMContentLoaded", () => {
    panel.append(item("GPS",data.GPS?(data.GPS.off?"Off · ":"On · ")+(data.GPS.device?"USB receiver "+data.GPS.device:data.GPS.addr?"gpsd at "+data.GPS.addr:"configured"):"not set up",[pencil(devForm,"USB receiver"),pencil(addrForm,"Existing gpsd"),data.GPS?button(data.GPS.off?"Turn on":"Turn off",()=>act("gps.toggle","",data.GPS.off?"on":"off")):null,button("Read grid",()=>act("gps.grid")),data.GPS?button("Remove",async ()=>{if(await askConfirm("Remove GPS configuration?"))act("gps.remove","","","",true)}):null],devForm,addrForm));
   }else if(current==="Support"){renderSupport()
   }else if(current==="Doctor"){
-   panel.append(toolbar(button("Run checks",async()=>{try{const results=await api("doctor.check");panel.replaceChildren();for(const r of results)panel.append(item(r.Name,r.Detail,[r.Fix?button("Review and run fix",async ()=>{if(await askConfirm(r.Fix))(async()=>{try{const res=await api("doctor.fix",r.Name,"","",true);if(res&&res.job)startedJob(res);else if(res)show(res);await load()}catch(e){}})()}):null]))}catch(e){}})));
+   panel.append(toolbar(button("Run checks",async()=>{try{const results=await api("doctor.check");panel.replaceChildren();for(const r of results)panel.append(item(r.Name,r.Detail,[r.Fix?r.Fix.includes("hamstack data2g password")?el("a",{className:"btn primary",href:"/radios?"+((m=>m?"rig="+encodeURIComponent(m[1])+"&":"")(r.Fix.match(/hamstack data2g password (\S+)/)))+"set=data2g-password",textContent:"Set page password…"}):button("Review and run fix",async ()=>{if(await askConfirm(r.Fix))(async()=>{try{const res=await api("doctor.fix",r.Name,"","",true);if(res&&res.job)startedJob(res);else if(res)show(res);await load()}catch(e){}})()}):null]))}catch(e){}})));
   }
   if(!panel.children.length)panel.append(card("No "+current.toLowerCase()+" to display","Connect hardware or add configuration, then refresh this section."));
  }

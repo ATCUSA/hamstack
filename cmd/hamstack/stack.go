@@ -293,7 +293,7 @@ func rigWarnings(p units.Plan, rigctld string) []string {
 }
 
 // rigHardwarePresent reports whether a rig's CAT device exists now. A rig with no device (the dummy
-// radio) is always present.
+// radio) is always present; a serial radio with no port assigned never is.
 func rigHardwarePresent(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) bool {
 	switch {
 	case r.CAT != "":
@@ -312,7 +312,7 @@ func rigHardwarePresent(r config.Rig, prof profile.Profile, snap usbdev.Snapshot
 		m, _ := filepath.Glob(prof.Rig.DeviceGlob)
 		return len(m) > 0
 	}
-	return true
+	return !(prof.HasCAT() && prof.Rig.Baud > 0) // a serial radio with no port assigned: resolveCAT refuses it too
 }
 
 // stateDir is where hamstack keeps the logs of the services it runs. It is hamstack's own directory so

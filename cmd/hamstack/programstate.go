@@ -132,6 +132,21 @@ func builtByHamstack(name string) bool {
 	return false
 }
 
+// recordedInstall reports whether the ledger records hamstack installing a program: its files, or packages for it.
+func recordedInstall(name string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	changes, _ := ledger.Load(home)
+	for _, c := range changes {
+		if c.For == name && len(c.Names) > 0 && (c.Kind == ledger.Files || c.Kind == ledger.Packages && c.Role == ledger.App) {
+			return true
+		}
+	}
+	return false
+}
+
 // programFacts adds to a program row what the Updates page needs: the distribution's package, its candidate
 // version, whether it is held, and what rolling back would do.
 func programFacts(row *tui.Program, p catalog.Package) {
@@ -148,6 +163,7 @@ func programFacts(row *tui.Program, p catalog.Package) {
 		row.Package, row.Held = sys, held[sys]
 		row.Candidate = distroCandidate(fam, sys)
 	}
+	row.Removable = recordedInstall(p.Name)
 	if builtByHamstack(p.Name) {
 		row.Rollback = "remove"
 		if sys != "" {

@@ -61,13 +61,14 @@ func realSystem() doctor.System {
 		AnyEnabled: anyEnabled,
 		NotEnabled: notEnabled,
 		ExecStack:  execStackMissing,
-		Data2GPassword: func() bool {
+		Data2GLocked: func() []string {
+			var locked []string
 			for _, r := range data2gRigs(loadCfg()) {
 				if f, err := data2gSettingsFile(r.ID); err != nil || !hasData2GPassword(f) {
-					return false
+					locked = append(locked, r.ID)
 				}
 			}
-			return true
+			return locked
 		},
 		PatLocator: func() (string, bool) {
 			cfg, _ := config.Load()

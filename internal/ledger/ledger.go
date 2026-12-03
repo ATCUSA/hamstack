@@ -31,9 +31,10 @@ const (
 // Edit is one setting hamstack changed in a program's settings file. Old is what it was ("" when it was not
 // there or was empty), so it can be put back, but only while the setting still has the value hamstack gave it.
 type Edit struct {
-	Key string `json:"key"`
-	Old string `json:"old"`
-	New string `json:"new"`
+	Section string `json:"section,omitempty"` // of an ini file; "" is Configuration, as WSJT-X and JS8Call have it
+	Key     string `json:"key"`
+	Old     string `json:"old"`
+	New     string `json:"new"`
 }
 
 // Roles say what a package or file is for, which decides whether "keep the apps" keeps it.

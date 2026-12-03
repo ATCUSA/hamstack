@@ -8,11 +8,12 @@ const installer = `curl -fsSL https://raw.githubusercontent.com/ATCUSA/hamstack/
 const fromSource = "go install github.com/ATCUSA/hamstack/cmd/hamstack@latest";
 
 const features = [
-  ["Guided setup", "Say what you want. hamstack asks a few questions, installs what is missing, writes the configuration, starts it and checks it. Every command is shown first."],
-  ["Several radios at once", "Each rig gets its own ports and services: HF on one radio, packet on another, a dummy rig to practise on."],
+  ["Guided setup", "Pick the radio, then what you want to do: FT8, JS8, fldigi modes, Winlink, packet and APRS, rig control. hamstack installs what is missing, writes the configuration, starts it and checks it. Every command is shown first."],
+  ["Several radios at once", "Each rig gets its own ports and services: HF on one radio, packet on another."],
+  ["Demo mode", "No radio yet? Two simulated radios, wired together through the kernel's loopback sound card, let you try a modem pair end to end. Nothing is transmitted."],
   ["Sites", "Save home, the EOC and the club as named setups and switch with one command. It can tell which site's radios are plugged in."],
   ["Found by USB identity", "Replug a radio or use another port and the services find it again. No more ttyUSB0 roulette."],
-  ["Programs and updates", "A catalog with dependencies and suggestions, version checks against upstream, and source builds for when your distribution lags."],
+  ["Programs and updates", "A catalog with dependencies and suggestions, version checks against upstream, and a choice when your distribution lags: its package, or the newer release built from source."],
   ["Packet, with or without a kernel", "Watch and call through Direwolf with no root. Or set up the Linux AX.25 stack (kissattach, axcall, axlisten) where your kernel still has it."],
   ["GPS", "gpsd as a service, and your Maidenhead grid square read straight from a fix."],
   ["Browser dashboard", "Review and control your station over authenticated HTTPS, open supported apps in the browser, and optionally share a compatible desktop."],
@@ -25,6 +26,8 @@ const programs = [
   ["Pat", "Winlink client"],
   ["Mercury", "open HF modem (Pat drives it like VARA; Mercury at both ends)"],
   ["ardopcf", "ARDOP HF modem"],
+  ["xara", "VARA-compatible HF modem"],
+  ["Mercury UI", "Mercury's own screen, opened through the dashboard"],
   ["Direwolf", "soundcard packet TNC, VHF/UHF"],
   ["Data2G", "HF data modem"],
   ["TigerVNC · noVNC · wayvnc", "optional browser and desktop access"],
@@ -34,6 +37,14 @@ const programs = [
   ["JS8Call", "keyboard messaging on HF"],
   ["Xastir", "APRS client with maps"],
   ["gpsd · ax25-tools", "GPS daemon, kernel AX.25 tools"],
+];
+
+const shots = [
+  ["tui-services", "The hamstack terminal interface on its Services tab: rig control and Direwolf say no radio, Pat and the dashboard are active, with a details pane on the right.", "Terminal interface: services, with a details pane"],
+  ["web-overview", "The dashboard's overview: links to Pat's page, the IC-7300's rig control waiting for the radio and its ardopcf modem, and the services at a glance.", "Dashboard overview"],
+  ["web-setup", "The dashboard's guided setup: an IC-7300, FT8 and Winlink ticked, and the Winlink modems in alphabetical order with ARDOP chosen.", "Guided setup in the dashboard"],
+  ["web-radios", "The dashboard's Radios page for the IC-7300: its ardopcf modem, buttons to also set up Mercury or Data2G, and the radio settings profile for each program.", "A radio's page: modems and radio settings"],
+  ["tui-rigs", "The terminal interface's Rigs tab: an IC-7300 on ardopcf and a VHF rig on Direwolf, neither detected.", "Terminal interface: rigs"],
 ];
 
 const help = [
@@ -74,7 +85,7 @@ const bars = Array.from({ length: 56 }, (_, i) => ({
           <div class="cmd"><code>{installer}</code><button type="button" data-copy={installer}>Copy</button></div>
           <p class="cmd-label">OR BUILD IT (Go 1.27+)</p>
           <div class="cmd"><code>{fromSource}</code><button type="button" data-copy={fromSource}>Copy</button></div>
-          <p class="note">Then run <code>hamstack</code>: it offers a guided setup. No radio yet? Pick "No radio" to set up and install the programs, and try the modems with <code>hamstack demo on</code>: two simulated radios wired together.</p>
+          <p class="note">Then run <code>hamstack</code>: it offers a guided setup. No radio yet? Pick "No radio" to set up and install the programs, and try the modems with <code>hamstack demo on --modem MODEM</code> (xara, Mercury, ardopcf, Data2G or Direwolf): two simulated radios wired together.</p>
 
           <div class="cta">
             <a class="btn primary" href={repo}>View on GitHub</a>
@@ -90,7 +101,7 @@ Welcome to hamstack. Nothing is set up yet.
 Run the guided setup now? [Y/n] <span class="t-ok">y</span>
 
 <span class="t-dim">== 2. Radio</span>
-   1) dummy      No radio (testing)
+   1) dummy      No radio
    3) ic7300     Icom IC-7300
    s) Search every radio hamlib supports
 
@@ -111,6 +122,19 @@ pat           <span class="t-ok">active (running)</span>
       <div class="spectrum" aria-hidden="true">
         {bars.map((b) => <i style={`--h:${b.h};--d:${b.d}`}></i>)}
       </div>
+
+      <section id="screens">
+        <h2>In the terminal and the browser</h2>
+        <p class="sub">The same station from both sides. Screenshots from a test container with no radio attached, which is why the radios say so.</p>
+        <div class="shots">
+          {shots.map(([file, alt, caption]) => (
+            <figure>
+              <a href={`/screenshots/${file}.png`}><img src={`/screenshots/${file}.png`} alt={alt} width={file.startsWith("tui") ? 2078 : 1920} height={file.startsWith("tui") ? 954 : 1230} loading="lazy" decoding="async" /></a>
+              <figcaption>{caption}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
 
       <section id="features">
         <h2>What it does</h2>

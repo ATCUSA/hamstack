@@ -18,7 +18,7 @@
 Kept up to date as we go: what is not working right, what needs verifying, what to improve, and what is planned. Newest
 decisions at the top of each section. Mark done with a date; do not delete history.
 
-## Release of the current version (v0.3.3 tagged and released 2026-12-02 from main at fb3ea01: Winlink no longer blocks the rest of hamstack, setup --system --move, Ragtime's source build)
+## Release of the current version (v0.3.4 tagged and released 2026-12-02 from main at d35383c: setup by activity, versions side by side, Mercury UI, xara from source, demo mode, http to https)
 
 Earlier: v0.3.2 tagged and released 2026-12-01 from main at 8722cae: the token-after-limit fix, Pat's settings admin-only, two-path first run, Ragtime, grants and audit log in the dashboard, compose grants, status screen, system install)
 
@@ -33,6 +33,7 @@ Before tagging: the owner verifies the "Needs verifying" list below on the Pi; t
 Then: v2 starts as a new sibling project with hamgo staged locally (owner decision), following `docs/architecture/hamgo-and-integrations.md`.
 
 ## Needs verifying (built, never seen working)
+- [ ] (2026-12-02) Ragtime's ports from the Data2G rig: unit tests only. Try it with the real program (no settings file, and one still on the defaults, then Undo), and see how it shares Data2G's command port with Pat.
 - [x] 2026-12-01 Ragtime: a real install in the Debian container (the 0.4.0-beta AppImage downloaded, checked, unpacked once; `ragtime` links to its AppRun; no library missing; its version recorded). Still to try: a source build (arm64, Fedora, Arch).
 - [ ] (2026-12-01) The first run's two paths in a real terminal (unit tests and the `tui` scenario cover the offer and the choices).
 - [x] 2026-12-01 System install: the `system` scenario 20/20 and `relay` 30/30 on Debian, Fedora and Arch (with a GitHub token for the containers).
@@ -193,9 +194,22 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - **Start at login with two radio programs** (or one and the modem): they would fight over the radio; warn when a second one is set to start.
   - Smaller: the false "restart needed" marker for pat and rigctld; "Update hamstack" offered when up to date; Updates and Settings blank while loading; the Radios page lacks the station line and notices.
 - [ ] **Terminals in the dashboard** (owner asked 2026-11-26, future): two kinds, each with its own warning. (1) A hamstack terminal: a terminal window in the browser that runs only the hamstack command line and its terminal interface (no shell), so the station can be run remotely from the web; normal Settings, with a warning that whoever is logged in to the dashboard can change the station and make it transmit. (2) A full terminal session (a shell as this computer's user) in Expert mode only, with a stronger warning (full control of the computer), asking for the dashboard password again. Today there is one opt-in "Interactive CLI / TUI console" in Remote access (Expert) that gives a full shell; it becomes (2), and (1) is new.
+- [x] **Remove, reinstall and rebuild one program** (owner asked 2026-12-02, for rebuilding xara with registered speeds):
+  `hamstack remove`, `hamstack reinstall` (also `rebuild`), the terminal interface's `x`, the dashboard's Remove…,
+  Rebuild…/Reinstall…, and a rebuild offered when xara's build setting changes. `uninstall NAME` now refuses (before,
+  `hamstack uninstall --yes xara` removed all of hamstack). The package removal check now runs from `/` (rpm gave up in an
+  unreadable folder, so Fedora kept packages it could have removed). Scenario removeapp: Debian and Fedora 11/11.
+- [x] **Found while taking the screenshots (2026-12-02), fixed after v0.3.4:** a serial radio with no port assigned
+  showed as "present" (Rigs tab, `hamstack rigs`, site detection); the dashboard's guided setup showed the Winlink modem
+  list before a radio and Winlink were chosen (an inline `display` beat `hidden`); the dashboard's radio buttons were
+  stretched to full width.
+- [ ] **A `hamstack-vnc@APP` unit kept running after its unit file was gone** (seen in the Debian container after the
+  Mercury UI tests; it failed the sites scenario's "nothing running" check until stopped). Not diagnosed: `hamstack units
+  remove` may not stop app displays, or only the scenarios' `reset` misses them.
 - [ ] **Review follow-ups (PR #14, CodeRabbit, 2026-12-02), test design, not bugs:** pass system access in as a parameter
   so tests can fake it: the support report's collection (files, commands), xara's `--help` probe, the Radios page's
-  sound card list, the remote desktop's user-manager lookup. The fixed findings are in the commit "Review fixes".
+  sound card list, the remote desktop's user-manager lookup. From PR #15: move Ragtime's port planner (ragtimeEdits) into
+  internal/, and pass the PipeWire recorder into audio.MeasurePipeWire. The fixed findings are in the commit "Review fixes".
 - [ ] **xara-monitor** (on hold, owner 2026-12-02, until xara has it again as a feature): anelson's xara ships its
   monitor as a separate program, xara-monitor, which hamstack installs but does not run; the monitor setting starts
   xara without --monitor and says so.

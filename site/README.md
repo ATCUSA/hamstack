@@ -32,7 +32,7 @@ task site:deploy      # build, then wrangler deploy
 | `src/layouts/DocsLayout.astro`, `src/styles/docs.css` | the docs chrome (sidebar, table of contents, prose styles) |
 | `src/layouts/Base.astro` | the `<head>`: title, description, social tags, canonical URL |
 | `public/_headers` | security headers and caching (the Content-Security-Policy only allows this site's own scripts) |
-| `wrangler.jsonc` | the Worker: serves `./dist`, and binds the custom domain |
+| `wrangler.jsonc` | the Worker: serves `./dist` (its custom domain is attached in the Cloudflare dashboard, not here) |
 
 ## Deploying
 
@@ -43,7 +43,8 @@ Choose the account with an environment variable rather than committing its id:
 CLOUDFLARE_ACCOUNT_ID=<account id> task site:deploy
 ```
 
-To use another domain, change `routes` in `wrangler.jsonc` (and `site` in `astro.config.mjs`).
+The domain is attached once in the Cloudflare dashboard (Workers, hamstack-site, Domains & Routes); deploys leave it
+alone. To use another domain, attach that one there instead (and change `site` in `astro.config.mjs`).
 
 ## Notes
 

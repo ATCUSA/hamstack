@@ -112,12 +112,53 @@ document.addEventListener("DOMContentLoaded", () => {
    el("div",{className:"toolbar"},el("label",{},el("span",{textContent:"Logs from (empty: the last 200 lines) "}),since),el("label",{},el("span",{textContent:" to (empty: now) "}),until)),
    toolbar(download)));
  }
+ // The guided setup, as in the terminal: the radio (or none), what to do with it, Winlink's modem when it is one of
+ // them (alphabetical, none preselected), the programs, then hamstack setup runs as a job after its plan is shown.
+ const openSetup=()=>{
+  const radio=select([["","No radio: Winlink over the internet, or programs only"],...(data.Profiles||[]).map(x=>[x.ID,x.Name])],"");
+  const acts=(data.Activities||[]).map(a=>({a,cb:el("input",{type:"checkbox"})}));
+  const modemBox=el("fieldset",{style:"display:grid;gap:4px;border:1px solid var(--line,#888);border-radius:8px"},
+   el("legend",{textContent:"How should Pat reach Winlink? It depends on the gateways near you and the station at the other end."}));
+  const modems=(data.Winlink||[]).map(m=>{const r=el("input",{type:"radio",name:"setup-wl",value:m.ID});modemBox.append(el("label",{style:"display:flex;gap:8px"},r,el("span",{textContent:m.Label})));return r});
+  const progBox=el("div",{style:"display:grid;gap:2px"});let progs=new Map();
+  const desc=n=>((data.Programs||[]).find(p=>p.Name===n)||{}).Desc||"";
+  const call=el("input",{placeholder:"Callsign (for Winlink and the modems)",autocomplete:"off"}),grid=el("input",{placeholder:"Grid square, like FN31pr (optional)",autocomplete:"off"});
+  const refresh=()=>{
+   const chosen=acts.filter(x=>x.cb.checked).map(x=>x.a);
+   modemBox.hidden=!(radio.value&&chosen.some(a=>a.ID==="winlink"));
+   const next=new Map();
+   for(const p of new Set(chosen.flatMap(a=>a.Programs||[])))next.set(p,progs.get(p)||el("input",{type:"checkbox",checked:true}));
+   progs=next;
+   progBox.replaceChildren(...[...progs].map(([p,cb])=>el("label",{style:"display:flex;gap:8px"},cb,el("span",{textContent:p+(desc(p)?": "+desc(p):"")}))));
+   if(!progs.size)progBox.append(el("span",{className:"muted",textContent:"Only what the radio and Winlink need."}));
+  };
+  radio.onchange=refresh;for(const x of acts)x.cb.onchange=refresh;refresh();
+  const sec=(title,...kids)=>el("div",{style:"display:grid;gap:6px"},el("b",{textContent:title}),...kids);
+  const done=()=>{dlg.close();dlg.remove()};
+  const review=async()=>{
+   const q=new URLSearchParams({radio:radio.value,activities:acts.filter(x=>x.cb.checked).map(x=>x.a.ID).join(","),modem:(modems.find(r=>r.checked)||{}).value||"",
+    programs:[...progs].filter(([,cb])=>cb.checked).map(([p])=>p).join(","),call:call.value.trim(),grid:grid.value.trim()}).toString();
+   let plan;try{plan=await api("setup.plan","",q)}catch(e){return}
+   done();
+   if(await askConfirm("Set up this station?\n\n"+String(plan||"").split("\n").slice(0,24).join("\n")+"\n\nIt runs in the background; progress and output show under Activity.","Set up"))
+    try{startedJob(await api("setup.run","",q,"",true))}catch(e){}
+  };
+  const dlg=el("dialog",{style:"background:var(--card);color:var(--fg);border:1px solid var(--line,#888);border-radius:12px;padding:18px;max-width:40em;width:92vw"},
+   el("div",{style:"display:grid;gap:14px"},el("h3",{textContent:"Guided setup",style:"margin:0"}),
+    sec("1. Radio",radio),
+    sec("2. What do you want to do? (several are fine)",...acts.map(x=>el("label",{style:"display:flex;gap:8px"},x.cb,el("span",{textContent:x.a.Label}))),modemBox),
+    sec("3. Programs to install",progBox),
+    sec("4. Your station",call,grid),
+    el("div",{style:"display:flex;gap:8px;justify-content:flex-end"},el("button",{type:"button",textContent:"Cancel",onclick:done}),el("button",{type:"button",className:"primary",textContent:"Review",onclick:review}))));
+  dlg.addEventListener("cancel",e=>{e.preventDefault();done()});document.body.append(dlg);dlg.showModal();
+ };
  function renderRigs(rows){
   const id=input("home-radio"), profile=select((data.Profiles||[]).map(x=>[x.ID,x.Name])), modem=select(modemOpts(false));
   const addForm=hid(form("Add rig",[["Name",id],["Radio",profile],["Modem",modem]],()=>act("rig.add",id.value,profile.value,modem.value)));
   const query=input("Radio model or manufacturer"), searchForm=hid(form("Search",[["Radio model or maker",query]],()=>act("rig.search","",query.value)));
   const model=input("Hamlib model number"), speed=input("CAT baud rate","9600"), profForm=hid(form("Save radio profile",[["Hamlib model",model],["Speed",speed]],()=>act("rig.profile","",model.value,speed.value)));
-  panel.append(toolbar(button("+ Add a rig",()=>reveal(addForm)),button("Find a radio in hamlib",()=>reveal(searchForm)),button("Add a radio by model number",()=>reveal(profForm))),addForm,searchForm,profForm);
+  if(data.NeedsSetup)panel.append(card("Nothing is set up yet","The guided setup asks for your radio and what you want to do with it, then installs and sets up the rest.",toolbar(button("Start the guided setup",openSetup))));
+  panel.append(toolbar(button("Guided setup",openSetup),button("+ Add a rig",()=>reveal(addForm)),button("Find a radio in hamlib",()=>reveal(searchForm)),button("Add a radio by model number",()=>reveal(profForm))),addForm,searchForm,profForm);
   const modemNames=Object.fromEntries((data.Modems||[]).filter(m=>m.Value).map(m=>[m.Value,m.Label]));
   for(const r of rows){
    const name=optional(r.Name),cat=optional(r.Cat),audio=optional(r.Audio),bands=optional(r.Bands);
@@ -401,7 +442,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   if(!panel.children.length)panel.append(card("No "+current.toLowerCase()+" to display","Connect hardware or add configuration, then refresh this section."));
  }
- async function load(){try{const r=await fetch("/api/manage",{cache:"no-store"});if(r.status===401){location.href="/login";return}if(!r.ok)throw Error("Management unavailable");data=await r.json();render()}catch(e){status.textContent=e.message}}
+ async function load(){try{const r=await fetch("/api/manage",{cache:"no-store"});if(r.status===401){location.href="/login";return}if(!r.ok)throw Error("Management unavailable");data=await r.json();render();if(!setupOpened&&new URLSearchParams(location.search).has("setup")){setupOpened=true;openSetup()}}catch(e){status.textContent=e.message}}
+ let setupOpened=false; // ?setup (the overview's link) opens the guided setup once
  window.hamstackOpenSection=name=>{current=name;render();$("manage-panel").scrollIntoView({behavior:"smooth",block:"start"})};
  $("manage-refresh").onclick=load;load();
  setInterval(()=>{if(!document.hidden && !busy && ["Updates","Maintenance"].includes(current)&&!panel.querySelector("form:not([hidden])"))load()},30000);

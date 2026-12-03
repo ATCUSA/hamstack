@@ -69,7 +69,7 @@ func cmdSetup(args []string) error {
 	comps := fs.String("components", "", "what to set up, by program: comma list of rigctld, mercury, data2g, ardopcf, xara, direwolf, pat (instead of --activities)")
 	acts := fs.String("activities", "", "what you want to do: comma list of "+strings.Join(activity.IDs(), ", ")+" (default: ask)")
 	wlModem := fs.String("winlink-modem", "", "with the winlink activity: ardopcf, data2g, direwolf, mercury, xara or internet")
-	progs := fs.String("programs", "", "with --activities: the programs to install (comma list; default: what the activities need)")
+	progs := fs.String("programs", "", "with --activities: the programs to install (comma list, or none; default: what the activities need)")
 	noRadio := fs.Bool("no-radio", false, "no radio: Winlink over the internet, or programs only")
 	radio := fs.String("radio", "", "radio profile id (see: hamstack profiles)")
 	grid := fs.String("grid", "", "your grid square, e.g. EM10dg (saved and reused)")
@@ -906,6 +906,8 @@ func chooseActivities(a *asker, o setupOpts, radio bool) (layout, []string, erro
 	lay := layout{Rig: plan.Rig, Modem: plan.Modem, Pat: plan.Pat}
 	programs := plan.Programs
 	switch {
+	case o.programs == "none":
+		programs = nil
 	case o.programs != "":
 		programs = nil
 		for _, p := range strings.Split(o.programs, ",") {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ATCUSA/hamstack/internal/activity"
 	"github.com/ATCUSA/hamstack/internal/apps"
 	"github.com/ATCUSA/hamstack/internal/catalog"
 	"github.com/ATCUSA/hamstack/internal/config"
@@ -44,6 +45,9 @@ type managementState struct {
 	Launchers   []string
 	Categories  []catalogCategory    // the catalog's groups, in listing order
 	Modems      []config.ModemChoice // every modem a rig can run, for the rig forms
+	Activities  []activity.Activity  // the guided setup's choices
+	Winlink     []activity.Modem     // how Pat reaches Winlink, with a radio
+	NeedsSetup  bool                 // nothing set up yet: the dashboard offers the guided setup
 }
 
 type catalogCategory struct{ ID, Title string }
@@ -55,7 +59,8 @@ func (webBackend) ManagementState() any {
 	for _, rig := range cfg.Rigs {
 		packet[rig.ID] = rig.Packet
 	}
-	return managementState{Rigs: b.Rigs(), Sites: b.Sites(), Stations: b.Stations(), Devices: b.Devices(), Programs: b.Programs(), Settings: b.Settings(), Profiles: b.Profiles(), Network: b.Network(), GPS: cfg.GPS, Packet: packet, Dashboard: cfg.Web, Updates: updates.Fresh(), Maintenance: maintenanceStatus(), System: gatherSystemInfo(), Launchers: installedLaunchers(), Categories: catalogCategories(), Modems: config.ModemChoices}
+	return managementState{Rigs: b.Rigs(), Sites: b.Sites(), Stations: b.Stations(), Devices: b.Devices(), Programs: b.Programs(), Settings: b.Settings(), Profiles: b.Profiles(), Network: b.Network(), GPS: cfg.GPS, Packet: packet, Dashboard: cfg.Web, Updates: updates.Fresh(), Maintenance: maintenanceStatus(), System: gatherSystemInfo(), Launchers: installedLaunchers(), Categories: catalogCategories(), Modems: config.ModemChoices,
+		Activities: activity.All, Winlink: activity.WinlinkModems(true), NeedsSetup: b.NeedsSetup()}
 
 }
 
@@ -484,6 +489,8 @@ func (webBackend) Manage(r web.ManagementRequest) (any, error) {
 		return installJob(r)
 	case "program.bulk":
 		return bulkJob(r)
+	case "setup.plan", "setup.run":
+		return setupJob(r)
 	case "app.open":
 		return "application opened", openApp(r.ID)
 	case "app.close":

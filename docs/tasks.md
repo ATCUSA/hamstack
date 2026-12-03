@@ -75,7 +75,8 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
     means Pat is on: setup without Winlink already turns it off, and adding a station (which writes a Pat config)
     counts as choosing it.
   - [x] Neutral names: `hamstack setup` (setup winlink kept as another name for it); README and site tagline (2026-12-02).
-  - [ ] First run by activity: radio, then what you want to do (FT8 and weak signal, JS8, fldigi modes, Winlink,
+  - [x] First run by activity (2026-12-02; terminal tested in incus, the dashboard's job and API with a real login in
+    incus; the dialog itself not yet clicked through in a browser): radio, then what you want to do (FT8 and weak signal, JS8, fldigi modes, Winlink,
     packet and APRS, rig control for other programs), then programs; Winlink asks which modem, listed neutrally,
     none preselected. In the terminal and the dashboard alike.
   - [ ] Fresh or stale: when a program is chosen, the distribution's version, upstream's and "build from source" side

@@ -16,11 +16,18 @@ Run `hamstack` in a terminal. On a fresh install it asks how you want to use it:
    `hamstack dashboard on`).
 
 Choose "not now" and it is not asked again; `hamstack setup` and `hamstack dashboard on` are always there.
+
+The guided setup asks for the radio first (or none), then what you want to do with it, several at once: FT8 and other
+weak-signal modes, JS8, fldigi's keyboard modes, Winlink, VHF/UHF packet and APRS, rig control for other programs.
+Winlink asks how Pat reaches Winlink, with the modems in alphabetical order and none preselected (ARDOP, Data2G,
+Direwolf packet, Mercury, xara, or the internet). Then the programs, with what those activities need marked. The
+dashboard has the same setup (Settings, Rigs, Guided setup; the overview links to it while nothing is set up), and
+without questions: `hamstack setup --radio ic7300 --activities ft8,winlink --winlink-modem ardopcf --callsign N0CALL`.
 The guided setup compares the distribution's hamlib and Direwolf with the newest release and lets you choose whether to build
 the newer one from source (the default is the distribution's package, except when a radio needs the newer hamlib).
 
     go build -o bin/hamstack ./cmd/hamstack
-    ./bin/hamstack setup          # guided: radio, callsign, install, services, check, start
+    ./bin/hamstack setup          # guided: radio, what you want to do, programs, callsign, install, services, check, start
     ./bin/hamstack                        # the single-window interface (see below)
 
 No radio? Choose the `dummy` radio profile to try everything without transmitting.

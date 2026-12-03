@@ -56,7 +56,8 @@ refreshEvery(5000, s => {
     box.append(el("a", {className: "card app", href: "/apps", style: "text-decoration:none;color:inherit"},
       el("h3", {textContent: a.title}), el("span", {}, badge("running")), el("span", {className: "muted", textContent: "open in the browser"})));
   }
-  if (!box.children.length) box.append(el("p", {className: "muted", textContent: "No services are set up yet."}));
+  if (!(s.services || []).some(v => !v.self)) box.append(el("a", {className: "card app", href: "/settings?setup#Rigs", style: "text-decoration:none;color:inherit"},
+    el("h3", {textContent: "Set up the station"}), el("span", {className: "muted", textContent: "No radio services yet: the guided setup asks for your radio and what you want to do with it"})));
 });
 </script>
 </body>

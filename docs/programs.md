@@ -59,6 +59,34 @@ it came from:
 
 A distribution package may lag upstream; hamstack reports both and says which one an update would actually give you.
 
+## Reinstalling, rebuilding and removing one program
+
+    hamstack reinstall xara                # install again the same way: a source build is built again
+    hamstack reinstall xara --registered   # xara: built again with registered speeds (--registered=false: the plain build)
+    hamstack remove flamp [--dry-run]      # take out what hamstack installed for it
+
+`reinstall` (also `rebuild`) is for a build option that has changed, such as xara's registered speeds, or a copy that
+went wrong. A program hamstack built from source is built again from source; anything else is installed again. Services
+already running keep the old copy until they restart (`hamstack restart`).
+
+`remove` shows its plan first. It takes out hamstack's copy under `~/.local` and the distribution packages hamstack added
+for that program that nothing else needs now (they are named and left when something does). The compilers and libraries
+a program was built with stay, because other builds may share them; `hamstack uninstall --remove-apps` takes those too.
+The program's own data (settings, logs, mail) is not touched. It refuses, and says what to change, while the setup still
+uses the program: a rig's modem, hamlib under a rig with CAT, Pat while Winlink is set up, gpsd for the GPS receiver, or
+an installed program that needs it. A program hamstack has no record of installing (your package manager's, or one
+installed before hamstack kept records) is left for you to remove. `hamstack uninstall` with a program name refuses
+rather than removing hamstack.
+
+In the terminal interface: Programs tab, `i` on an up-to-date program reinstalls it, `x` removes it. In the dashboard:
+Updates, **Rebuild…** or **Reinstall…** on a program hamstack keeps under `~/.local`, and **Remove…** on anything it
+installed; both show the plan before anything runs. Changing "xara: build with registered speeds" in Settings offers
+the rebuild straight away.
+
+Tested: the plans and refusals in unit tests; in incus (Debian and Fedora, 2026-12-03), flamp installed, removed
+(`uninstall --yes flamp` refused), installed again, and removed from the dashboard's API; xara's registered rebuild as a
+plan only. Not tried: a real xara rebuild through the dashboard button.
+
 ## Suggestions, releases and maintenance
 
 Suggestions and requirements identify components already installed. Choosing all suggested programs adds only the missing ones. The catalog also includes TigerVNC (`vnc`), noVNC (`novnc`) and `wayvnc`; see [Browser dashboard and remote access](remote-access.md) before choosing whole-desktop sharing.

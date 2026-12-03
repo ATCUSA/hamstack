@@ -1010,9 +1010,9 @@ func (backend) SetSetting(key, value string) (string, error) {
 				cfg.XaraRegisteredBuild = !cfg.XaraRegisteredBuild
 			}
 			if cfg.XaraRegisteredBuild {
-				return "xara will be built with registered speeds the next time it is installed or updated (hamstack install xara --force)", nil
+				return "xara will be built with registered speeds the next time it is built: to build it now, Programs, i on xara (hamstack reinstall xara)", nil
 			}
-			return "xara will be built without registered speeds the next time it is installed or updated", nil
+			return "xara will be built without registered speeds the next time it is built: to build it now, Programs, i on xara (hamstack reinstall xara)", nil
 		})
 	case "pat":
 		return mutate(func(cfg *config.Config) (string, error) {

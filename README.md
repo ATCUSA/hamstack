@@ -46,6 +46,8 @@ Individual commands (all documented in `hamstack help`):
 
     hamstack install [PROGRAM...|all] [--list] [--from-source] [--dry-run] [--yes]   # no names: choose from the list; shows every command first
     hamstack update [--dry-run]            # versions vs upstream; updates what hamstack installed
+    hamstack reinstall PROGRAM             # install again the same way (a source build is rebuilt, e.g. xara --registered)
+    hamstack remove PROGRAM [--dry-run]    # take out what hamstack installed for one program (plan shown first)
     hamstack versions                      # installed vs latest upstream
     hamstack doctor                        # checks with a fix for each problem
     hamstack units install | status | start | stop | logs ...

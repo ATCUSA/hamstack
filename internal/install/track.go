@@ -209,12 +209,14 @@ func dependents(fam distro.Family, pkgs []string) []string {
 	case distro.Debian:
 		cmd := exec.Command("apt-get", append([]string{"-s", "remove", "--purge"}, pkgs...)...)
 		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		cmd.Dir = "/" // rpm gives up in a folder it cannot read (a sudo -u shell left in /root), and says nothing useful
 		out, _ := cmd.Output()
 		return parseAptSimulation(string(out))
 	case distro.Arch:
 		// pacman refuses to remove a package that another needs, and names the one that needs it.
 		cmd := exec.Command("pacman", append([]string{"-Rp", "--print-format", "%n"}, pkgs...)...)
 		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		cmd.Dir = "/" // rpm gives up in a folder it cannot read (a sudo -u shell left in /root), and says nothing useful
 		out, err := cmd.CombinedOutput()
 		if err == nil {
 			return nil
@@ -223,6 +225,7 @@ func dependents(fam distro.Family, pkgs []string) []string {
 	case distro.Fedora:
 		cmd := exec.Command("rpm", append([]string{"-e", "--test"}, pkgs...)...)
 		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		cmd.Dir = "/" // rpm gives up in a folder it cannot read (a sudo -u shell left in /root), and says nothing useful
 		out, err := cmd.CombinedOutput()
 		if err == nil {
 			return nil

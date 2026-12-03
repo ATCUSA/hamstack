@@ -32,6 +32,8 @@ Usage:
   hamstack setup [--components LIST] [--radio ID] [--callsign CALL] [--ui on|off] [--skip-install] [--yes] [--dry-run]
                                      guided setup: radio, station, install, services, check, start
   hamstack install [PROGRAM...|all] [--list] [--dry-run] [--yes] [--force]   (no names: choose from the list)
+  hamstack reinstall PROGRAM...       install again the same way (a source build is built again, with options set since, like xara's registered speeds)
+  hamstack remove PROGRAM... [--dry-run] [--yes]   take out a program hamstack installed (its ~/.local files, and packages nothing else needs)
   hamstack install PROGRAM --from-source   build the newest release from source (installs compilers; slow)
                                      install what is missing (shows every command first)
   hamstack update [--dry-run] [--yes]   update what hamstack installed; tells you how for the rest
@@ -212,6 +214,10 @@ func main() {
 		err = cmdLinger(args)
 	case "uninstall":
 		err = cmdUninstall(args)
+	case "remove":
+		err = cmdRemove(args)
+	case "reinstall", "rebuild":
+		err = cmdReinstall(args)
 	case "system":
 		err = cmdSystem(args)
 	case "plugin":

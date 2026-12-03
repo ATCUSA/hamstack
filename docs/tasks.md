@@ -193,6 +193,11 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - **Start at login with two radio programs** (or one and the modem): they would fight over the radio; warn when a second one is set to start.
   - Smaller: the false "restart needed" marker for pat and rigctld; "Update hamstack" offered when up to date; Updates and Settings blank while loading; the Radios page lacks the station line and notices.
 - [ ] **Terminals in the dashboard** (owner asked 2026-11-26, future): two kinds, each with its own warning. (1) A hamstack terminal: a terminal window in the browser that runs only the hamstack command line and its terminal interface (no shell), so the station can be run remotely from the web; normal Settings, with a warning that whoever is logged in to the dashboard can change the station and make it transmit. (2) A full terminal session (a shell as this computer's user) in Expert mode only, with a stronger warning (full control of the computer), asking for the dashboard password again. Today there is one opt-in "Interactive CLI / TUI console" in Remote access (Expert) that gives a full shell; it becomes (2), and (1) is new.
+- [x] **Remove, reinstall and rebuild one program** (owner asked 2026-12-02, for rebuilding xara with registered speeds):
+  `hamstack remove`, `hamstack reinstall` (also `rebuild`), the terminal interface's `x`, the dashboard's Remove…,
+  Rebuild…/Reinstall…, and a rebuild offered when xara's build setting changes. `uninstall NAME` now refuses (before,
+  `hamstack uninstall --yes xara` removed all of hamstack). The package removal check now runs from `/` (rpm gave up in an
+  unreadable folder, so Fedora kept packages it could have removed). Scenario removeapp: Debian and Fedora 11/11.
 - [x] **Found while taking the screenshots (2026-12-02), fixed after v0.3.4:** a serial radio with no port assigned
   showed as "present" (Rigs tab, `hamstack rigs`, site detection); the dashboard's guided setup showed the Winlink modem
   list before a radio and Winlink were chosen (an inline `display` beat `hidden`); the dashboard's radio buttons were

@@ -459,6 +459,9 @@ func cmdUninstall(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if fs.NArg() > 0 { // "uninstall xara" (or "uninstall --yes xara") must never take out all of hamstack
+		return fmt.Errorf("hamstack uninstall takes out hamstack itself; to remove one program: hamstack remove %s", fs.Arg(0))
+	}
 	if *keep && *remove {
 		return fmt.Errorf("choose one of --keep-apps and --remove-apps")
 	}

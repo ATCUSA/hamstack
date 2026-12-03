@@ -88,7 +88,8 @@ not run yet. With a xara that lacks `--monitor`, hamstack leaves the setting off
 **Faster speeds.** xara can use the speeds of a registered copy of VARA, which its authors say are for someone who
 holds a VARA licence. It takes two things, both off by default and both Expert settings: a xara built with the
 feature (`hamstack install xara --registered`, the checkbox in the dashboard's install dialog, or "xara: build with
-registered speeds" in Settings; updates build the same kind), and the rig's switch, which makes hamstack pass
+registered speeds" in Settings; updates build the same kind; for a xara already installed, `hamstack reinstall xara
+--registered`, or the rebuild the dashboard offers when the setting changes), and the rig's switch, which makes hamstack pass
 `--registered`: `hamstack rig set hf xara-registered on` (from the dashboard both need Expert mode and the dashboard password again). A plain build
 refuses `--registered` ("not built with registered features").
 

@@ -1076,6 +1076,32 @@ sc_system_move() {
   fails "and the system install comes out again" id hamstack
 }
 
+# One program out and back: hamstack remove takes out what it installed for a program (here flamp's packages) and
+# nothing else; uninstall with a program name refuses rather than removing hamstack; reinstall puts it back. xara's
+# rebuild with registered speeds is checked as a plan (building it takes many minutes).
+sc_removeapp() {
+  reset
+  if ! command -v apt-get >/dev/null && ! command -v dnf >/dev/null; then echo "SKIP: remove (flamp is in Debian and Fedora; not packaged here)"; return; fi
+  has_flamp() { dpkg -s flamp >/dev/null 2>&1 || rpm -q flamp >/dev/null 2>&1; }
+  rm -f "$HOME/.local/bin/flamp" # a source build left by another scenario: this one is about the package
+  if has_flamp; then sudo apt-get remove -y -qq flamp >/dev/null 2>&1 || sudo dnf remove -y -q flamp >/dev/null 2>&1; fi
+  hamstack install flamp --yes </dev/null >/tmp/hamstack-removeapp-install.log 2>&1
+  check "flamp installs" has_flamp
+  expect_out "uninstall with a program name refuses and names remove" "hamstack remove flamp" hamstack uninstall --yes flamp
+  check "and hamstack is still there" hamstack version
+  expect_out "remove shows its plan first" "packages hamstack added for flamp" hamstack remove flamp --dry-run
+  check "the dry run changes nothing" has_flamp
+  hamstack remove flamp --yes </dev/null >/tmp/hamstack-removeapp-remove.log 2>&1
+  eq "remove exits 0" "$?" 0
+  fails "flamp is gone" has_flamp
+  check "hamstack itself still runs" hamstack version
+  expect_out "a second remove has nothing on record" "no record of installing flamp" hamstack remove flamp --yes
+  hamstack reinstall flamp --yes </dev/null >/tmp/hamstack-removeapp-reinstall.log 2>&1
+  check "reinstall puts it back" has_flamp
+  hamstack remove flamp --yes </dev/null >/dev/null 2>&1
+  expect_out "a xara rebuild with registered speeds builds that feature" "cargo build .*--features registered" hamstack reinstall xara --registered --dry-run
+}
+
 # ---------------------------------------------------------------------------------------------------------
 
 ALL="install setup multirig sites migrate direwolf doctor groups linger patsync gps ax25 network relay apps tui modemswitch txguard sudo"
@@ -1096,3 +1122,4 @@ main() {
   [ "$FAILS" -eq 0 ]
 }
 main "$@"
+

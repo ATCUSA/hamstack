@@ -136,7 +136,7 @@ func newFake() *fake {
 		programs: []Program{
 			{Name: "hamlib", Desc: "rig control", Installed: "4.6.2", Origin: "system package", CanSource: true, UpdateHint: "sudo apt-get upgrade"},
 			{Name: "pat", Desc: "Winlink client", Installed: "1.0.1", Origin: "user install", UserInstall: true},
-			{Name: "mercury", Desc: "HF modem", Installed: "1.9.22", Origin: "user install", UserInstall: true},
+			{Name: "mercury", Desc: "HF modem", Installed: "1.9.22", Origin: "user install", UserInstall: true, Removable: true},
 			{Name: "direwolf", Desc: "packet TNC", Installed: "", CanSource: true},
 		},
 		latest: map[string]string{"hamlib": "4.7.2", "pat": "1.0.1", "mercury": "1.9.23", "direwolf": "1.8.1"},
@@ -550,12 +550,21 @@ func TestPrograms(t *testing.T) {
 		t.Errorf("a package-manager program says how to update, and runs nothing: %v %q", lastExec(m), status(m))
 	}
 	m = press(m, "down", "i") // pat: up to date -> offer reinstall
-	if !strings.Contains(m.View(), "up to date. Reinstall") {
+	if !strings.Contains(m.View(), "up to date. Install it again") || !strings.Contains(m.View(), "hamstack reinstall pat") {
 		t.Errorf("%s", m.View())
 	}
-	m = press(m, "n", "down", "i", "y") // mercury: update available, user install
+	m = press(m, "n", "x") // pat: hamstack has no record of it here, so nothing to run
+	if lastExec(m) != nil || !strings.Contains(status(m), "no record") {
+		t.Errorf("x on a program hamstack did not record: %v %q", lastExec(m), status(m))
+	}
+	m = press(m, "down", "i", "y") // mercury: update available, user install
 	if !slices.Equal(lastExec(m), []string{"update"}) {
 		t.Errorf("a hamstack-installed program updates through 'update': %v", lastExec(m))
+	}
+	m = settle(m, execDoneMsg{})
+	m = press(m, "x", "y") // mercury: hamstack recorded installing it
+	if !slices.Equal(lastExec(m), []string{"remove", "mercury"}) {
+		t.Errorf("x removes a program hamstack installed, through 'remove' (which shows its plan): %v", lastExec(m))
 	}
 	m = settle(m, execDoneMsg{})
 	m = press(m, "down", "i", "y") // direwolf: not installed

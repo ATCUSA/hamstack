@@ -88,6 +88,7 @@ type Program struct {
 	Held                                          bool   // the package is on hold, so system updates skip it
 	Rollback                                      string // "distro" (remove hamstack's build and go back to the package), "remove" (remove hamstack's copy), "self" (hamstack's previous program is kept), or ""
 	Previous                                      string // the version Rollback would go back to, when known
+	Removable                                     bool   // hamstack recorded installing it (files or packages), so hamstack remove can take it out
 }
 
 // Setting kinds.

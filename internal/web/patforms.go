@@ -180,8 +180,13 @@ func (s *Server) formRequest(r *http.Request, p ModemPage) (*http.Request, bool)
 	}
 	as := r.Clone(r.Context())
 	as.Header.Del("Cookie")
-	if r.Method == http.MethodPost && pass.instance != "" {
-		as.AddCookie(&http.Cookie{Name: "forminstance", Value: pass.instance})
+	if r.Method == http.MethodPost {
+		q := as.URL.Query()
+		q.Del(formParam) // Pat has no use for it, and prints the address in its log when it refuses a submit
+		as.URL.RawQuery = q.Encode()
+		if pass.instance != "" {
+			as.AddCookie(&http.Cookie{Name: "forminstance", Value: pass.instance})
+		}
 	}
 	return as, true
 }

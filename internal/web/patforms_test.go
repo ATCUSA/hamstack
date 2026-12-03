@@ -22,6 +22,9 @@ func TestPatFormWindowSubmitsWithoutTheLoginCookie(t *testing.T) {
 				`<form method="post" action="/api/form?in-reply-to=x&amp;template=y"><p>/api/form?</p></form>`+r.Header.Get("Range"))
 			return
 		}
+		if r.Method == http.MethodPost && r.URL.Query().Has(formParam) {
+			t.Error("the pass is not sent on to Pat")
+		}
 		fmt.Fprintf(w, "PAT %s %s [%s]", r.Method, r.URL.Path, r.Header.Get("Cookie"))
 	}))
 	defer pat.Close()

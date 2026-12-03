@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ATCUSA/hamstack/internal/config"
 )
@@ -117,5 +118,16 @@ func TestData2GFindsTheCardByPipeWiresName(t *testing.T) {
 	}
 	if n, ok := data2gDevice("input:\n  3   1 ch  USB AUDIO CODEC Mono\n", "input", "usb audio  codec"); !ok || n != 3 {
 		t.Errorf("spacing and case must not matter: %d %v", n, ok)
+	}
+}
+
+// At boot the radio's sound card can appear after Data2G's service has started.
+func TestWaitForRetriesUntilReady(t *testing.T) {
+	n := 0
+	if !waitFor(time.Second, time.Millisecond, func() bool { n++; return n == 3 }) || n != 3 {
+		t.Fatalf("a card that appears on the third look: not found after %d looks", n)
+	}
+	if waitFor(5*time.Millisecond, time.Millisecond, func() bool { return false }) {
+		t.Fatal("a card that never appears was reported as found")
 	}
 }

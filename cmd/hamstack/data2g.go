@@ -206,6 +206,21 @@ func data2gPassword(rigID string) error {
 	return cmd.Run()
 }
 
+// data2gCardWait is how long a starting Data2G waits for the radio's sound card to show up.
+const data2gCardWait = 45 * time.Second
+
+// waitFor calls ready every pause until it returns true or limit has passed.
+func waitFor(limit, pause time.Duration, ready func() bool) bool {
+	for end := time.Now().Add(limit); ; time.Sleep(pause) {
+		if ready() {
+			return true
+		}
+		if !time.Now().Before(end) {
+			return false
+		}
+	}
+}
+
 func runData2G(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	snap, _ := scanDevices()
 	st, _ := cfg.ActiveStation()
@@ -231,25 +246,39 @@ func runData2G(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	if rig.SharedAudio {
 		fmt.Fprintf(os.Stderr, "hamstack: rig %s: Data2G picks its sound card through its own device list, so it opens the card directly; shared audio is not used for it yet\n", rig.ID)
 	}
-	pipes := ""
-	if dev := resolveAudio(rig, prof, snap); strings.HasPrefix(dev, "pipe:") {
-		// Two named pipes instead of a sound card (Data2G's own --audio-io): two rigs' Data2G wired to each other,
-		// for tests with nothing transmitted.
-		pipes = dev
-	} else if dev != "" {
-		id := strings.TrimPrefix(dev, "plughw:CARD=")
-		id, _, _ = strings.Cut(id, ",")
-		inHints, outHints := data2gHints(id)
-		list, _ := exec.Command(path, "host", "--list-audio-devices").Output()
-		i, iok := data2gPick(string(list), "input", inHints)
-		o, ook := data2gPick(string(list), "output", outHints)
-		if !iok || !ook {
-			fmt.Fprintf(os.Stderr, "hamstack: rig %s: Data2G does not list a sound device for the card %q (looked for: %s): is the radio's sound card plugged in?\n", rig.ID, id, strings.Join(append(inHints, outHints...), ", "))
-			os.Exit(exitRadioMissing)
+	pipes, dev, missing := "", "", ""
+	// At boot the service can start before the sound server lists the radio's card, and this failure is not
+	// retried by systemd: look again for a while before giving up.
+	found := waitFor(data2gCardWait, 2*time.Second, func() bool {
+		if dev = resolveAudio(rig, prof, snap); strings.HasPrefix(dev, "pipe:") {
+			// Two named pipes instead of a sound card (Data2G's own --audio-io): two rigs' Data2G wired to each
+			// other, for tests with nothing transmitted.
+			pipes = dev
+			return true
 		}
-		in, out = i, o
-	} else if !prof.Audio.Null {
-		fmt.Fprintf(os.Stderr, "hamstack: rig %s has no sound card for Data2G: choose the radio's sound card in Settings, Rigs (or: hamstack rig set %s audio CARD; hamstack audio lists the cards)\n", rig.ID, rig.ID)
+		if dev == "" {
+			missing = fmt.Sprintf(" has no sound card for Data2G: choose the radio's sound card in Settings, Rigs (or: hamstack rig set %s audio CARD; hamstack audio lists the cards)", rig.ID)
+			if prof.Audio.Null {
+				return true
+			}
+		} else {
+			id := strings.TrimPrefix(dev, "plughw:CARD=")
+			id, _, _ = strings.Cut(id, ",")
+			inHints, outHints := data2gHints(id)
+			list, _ := exec.Command(path, "host", "--list-audio-devices").Output()
+			i, iok := data2gPick(string(list), "input", inHints)
+			o, ook := data2gPick(string(list), "output", outHints)
+			if iok && ook {
+				in, out = i, o
+				return true
+			}
+			missing = fmt.Sprintf(": Data2G does not list a sound device for the card %q (looked for: %s): is the radio's sound card plugged in?", id, strings.Join(append(inHints, outHints...), ", "))
+		}
+		snap, _ = scanDevices()
+		return false
+	})
+	if !found {
+		fmt.Fprintf(os.Stderr, "hamstack: rig %s%s\n", rig.ID, missing)
 		os.Exit(exitRadioMissing)
 	}
 	if err := waitPort(rig.RigPort, 15*time.Second); err != nil {

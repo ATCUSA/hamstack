@@ -69,6 +69,12 @@ func runXara(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	}
 	snap, _ := scanDevices()
 	in, out := modemAudio(rig, prof, snap)
+	if in == "" && prof.Audio.Null {
+		// ALSA's null device would do, but it has no clock: the modem reads silence as fast as it can (xara used a
+		// whole processor in the Pop!_OS VM). Exit as a missing radio, so systemd does not restart it in a loop.
+		fmt.Fprintf(os.Stderr, "hamstack: rig %s is the \"No radio\" profile, which has no sound card, and xara needs one: choose the radio (hamstack rig set %s profile ID), or test with the kernel's loopback card (hamstack rig set %s audio plughw:CARD=Loopback,DEV=0)\n", rig.ID, rig.ID, rig.ID)
+		os.Exit(exitRadioMissing)
+	}
 	if in == "" {
 		return fmt.Errorf("rig %s has no sound card for xara: set the radio's sound card (hamstack rig set %s audio CARD)", rig.ID, rig.ID)
 	}

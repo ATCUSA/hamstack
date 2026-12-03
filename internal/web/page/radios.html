@@ -112,9 +112,10 @@ function drawModems(p) {
     }
     if (m.kind === "data2g") acts.append(autoOpen(el("button", {textContent: m.password === "set" ? "Change page password…" : "Set page password…",
       title: m.password === "set" ? "Data2G's web page has a password" : "Data2G's web page stays locked until it has a password", onclick: async e => {
+      const btn = e.currentTarget; // null after the first await
       const pw = await askNewPassword("Data2G's page password", "Data2G asks for it when its page opens (its page can change Data2G's settings and key the radio). At least 8 characters.");
       if (!pw) return;
-      try { const msg = await withFeedback(e.currentTarget, "Setting Data2G's password", () => manage("data2g.password", p.id, "", "", true, pw)); if (msg) toast(msg); } catch (err) { /* shown */ }
+      try { const msg = await withFeedback(btn, "Setting Data2G's password", () => manage("data2g.password", p.id, "", "", true, pw)); if (msg) toast(msg); } catch (err) { /* shown */ }
       load();
     }}), m.password !== "set"));
     if (m.screenOff && m.kind === "xara") acts.append(el("button", {textContent: "Turn on screen…", title: "xara's own page: waterfall, link state, levels (view only)", onclick: async e => {

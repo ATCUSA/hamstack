@@ -3,6 +3,7 @@ package web
 import (
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,22 @@ func TestRigFormsUseTheServersModemList(t *testing.T) {
 	for _, own := range []string{`["mercury","Mercury"]`, `["data2g","Data2G"]`, `["direwolf","Direwolf"]`, `"Control only"]`} {
 		if strings.Contains(string(page), own) {
 			t.Errorf("management.html lists modems itself (%s)", own)
+		}
+	}
+}
+
+// Doctor cannot run "hamstack data2g password" itself: its button must open the Radios page's dialog.
+func TestDoctorLinksToData2GPasswordDialog(t *testing.T) {
+	for file, want := range map[string]string{
+		"page/management.html": `href:"/radios?set=data2g-password"`,
+		"page/radios.html":     `get("set") === "data2g-password"`,
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s does not contain %q", file, want)
 		}
 	}
 }

@@ -24,9 +24,10 @@ func TestDemoOnRefusesBeforeWritingAnything(t *testing.T) {
 	}{
 		{name: "no modem chosen", cfg: station, modem: "", module: true, errHas: "choose the modem"},
 		{name: "no station", cfg: config.Config{}, modem: "xara", module: true, errHas: "needs a station"},
-		{name: "already on", cfg: withRig, modem: "xara", module: true, errHas: "already exists"},
+		{name: "a rig of your own called sim-a", cfg: withRig, modem: "xara", module: true, errHas: "you have a rig called sim-a"},
 		{name: "system install", cfg: station, env: install.Env{Helper: "/usr/local/bin/hamstack"}, modem: "xara", module: true, errHas: "system install"},
 		{name: "a container", cfg: station, modem: "xara", container: true, module: true, errHas: "container cannot load"},
+		{name: "a container that sees the host's module", cfg: station, modem: "xara", container: true, module: true, loaded: true, errHas: "container cannot load"},
 		{name: "no module", cfg: station, modem: "xara", errHas: "no loopback sound card module"},
 	} {
 		demoFacts = func() (bool, bool, bool, string) { return tc.container, tc.module, tc.loaded, "" }
@@ -47,9 +48,11 @@ func TestDemoModeWarnsAboutSharedSubstreams(t *testing.T) {
 		t.Fatal("an unknown modem is refused")
 	}
 	_ = notes
-	steps, _, notes, err := demoOnSteps(cfg, install.HostEnv(), "direwolf") // plans only: nothing is run
+	env := install.HostEnv() // plans only: nothing is run
+	env.Helper = ""          // a user install, whatever account runs the test
+	steps, _, notes, err := demoOnSteps(cfg, env, "direwolf")
 	if err != nil {
-		t.Skipf("planning needs the catalog's install steps here: %v", err)
+		t.Fatal(err)
 	}
 	if len(notes) != 1 || !strings.Contains(notes[0], "8 substreams") {
 		t.Errorf("notes: %v", notes)

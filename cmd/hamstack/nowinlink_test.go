@@ -48,17 +48,18 @@ func TestMercuryUIPortIsHeldToThisComputer(t *testing.T) {
 		}
 		return false
 	}
-	mercuryUIInstalled = func() bool { return false }
-	if held() {
-		t.Error("no Mercury UI: no rule (a firewall from before this port must not start refusing)")
-	}
 	mercuryUIInstalled = func() bool { return true }
 	if held() {
 		t.Error("a port the helper has not approved is left out: it would refuse the whole policy")
 	}
 	approved = true
 	if !held() {
-		t.Errorf("Mercury UI installed: port 10000 this computer only: %+v", firewallPolicy(cfg))
+		t.Errorf("approved: port 10000 this computer only: %+v", firewallPolicy(cfg))
+	}
+	// Mercury UI removed while Mercury still listens: the rule must stay (review finding).
+	mercuryUIInstalled = func() bool { return false }
+	if !held() {
+		t.Error("Mercury UI removed: the port is still held to this computer")
 	}
 }
 

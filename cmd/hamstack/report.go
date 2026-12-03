@@ -181,7 +181,12 @@ func buildReport(req web.ReportRequest, lines int) ([]byte, error) {
 		}
 		add("config/pat/"+st.ID+".txt", b.String())
 	}
-	return report.Zip(files, reportIdentity(cfg))
+	id := reportIdentity(cfg)
+	if now, err := config.Load(); err == nil { // changed while the report was being made: hide both versions
+		later := reportIdentity(now)
+		id.Callsigns, id.Grids = append(id.Callsigns, later.Callsigns...), append(id.Grids, later.Grids...)
+	}
+	return report.Zip(files, id)
 }
 
 // addFile adds a text file of a sensible size; anything else is named and skipped.

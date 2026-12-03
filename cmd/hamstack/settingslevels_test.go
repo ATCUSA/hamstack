@@ -54,6 +54,7 @@ func TestRigSwitchOnFollowsTheDefaults(t *testing.T) {
 
 // Turning on a shell, a carrier or VARA licence speeds is an Expert setting; turning them off never is.
 func TestExpertOnlyRequests(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // start from no saved settings, not the developer's
 	for _, r := range []web.ManagementRequest{
 		{Action: "dashboard.console", Value: "on"}, {Action: "dashboard.tune", Value: "on"},
 		{Action: "setting.set", ID: "rig:hf:xara-registered", Value: "on"}, {Action: "rig.set", Value: "xara-registered", Extra: "on"},

@@ -222,6 +222,9 @@ func setRigField(r *config.Rig, key, value string) error {
 		}
 		r.Profile, r.NoCAT = value, !prof.HasCAT()
 	case "modem":
+		if err := r.PipeAudioFor(strings.ToLower(value)); err != nil {
+			return err
+		}
 		switch strings.ToLower(value) {
 		case "none", "":
 			r.Modem = ""

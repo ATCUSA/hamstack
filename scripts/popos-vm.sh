@@ -39,14 +39,36 @@ wait_ssh() {
   echo "no SSH on $ip" >&2; return 1
 }
 
+# push_key authorises this computer's current key: a template or snapshot keeps the key it was made with, and the
+# key is made again if the cache folder is removed.
+push_key() {
+  for i in $(seq 1 100); do incus exec "$NAME" -- id -u tester </dev/null >/dev/null 2>&1 && break; sleep 3; done
+  incus exec "$NAME" -- install -d -m 700 -o tester -g tester /home/tester/.ssh </dev/null
+  incus file push "$KEY.pub" "$NAME/home/tester/.ssh/authorized_keys" --mode 0600 --uid "$(incus exec "$NAME" -- id -u tester </dev/null)" --gid "$(incus exec "$NAME" -- id -g tester </dev/null)" </dev/null
+}
+
 case "${1:-}" in
 up|rebuild)
   image=images:ubuntu/26.04
   if [ "$1" = up ] && incus image info "$TEMPLATE" >/dev/null 2>&1; then image=$TEMPLATE; fi
+  # up on a VM that is already there keeps it and its clean snapshot: re-snapshotting would record whatever the tests
+  # left on it as "clean". rebuild starts the VM over.
+  fresh=1
+  if incus info "$NAME" >/dev/null 2>&1 </dev/null; then
+    if [ "$1" = rebuild ]; then incus delete --force "$NAME" </dev/null; else fresh=0; fi
+  fi
   (cd "$DIR" && tofu init -input=false >/dev/null && tofu apply -input=false -auto-approve -var "name=$NAME" -var "image=$image")
   # Every incus call here reads nothing: with the script's input left open, "incus snapshot create" waits on it.
   for i in $(seq 1 100); do incus exec "$NAME" -- true </dev/null 2>/dev/null && break; sleep 3; done
+  if [ "$fresh" = 0 ]; then
+    incus query "/1.0/instances/$NAME/snapshots/clean" >/dev/null 2>&1 </dev/null || { echo "$NAME has no clean snapshot: $0 rebuild" >&2; exit 1; }
+    incus start "$NAME" </dev/null 2>/dev/null || true
+    push_key; wait_ssh "$(ip_of "$NAME")"
+    echo "kept: $NAME and its clean snapshot (start over with: $0 rebuild)"
+    exit 0
+  fi
   if [ "$image" = "$TEMPLATE" ]; then
+    push_key
     wait_ssh "$(ip_of "$NAME")"
     # Templates made before the playbook masked sleep: an idle desktop would suspend the VM off the network.
     incus exec "$NAME" -- systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target </dev/null >/dev/null 2>&1
@@ -79,6 +101,7 @@ reset)
   incus stop --force "$NAME" </dev/null 2>/dev/null || true
   incus snapshot restore "$NAME" clean </dev/null
   incus start "$NAME" </dev/null
+  push_key
   wait_ssh "$(ip_of "$NAME")"
   echo "$NAME is back to clean"
   ;;

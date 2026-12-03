@@ -174,6 +174,8 @@ func runSetup(a *asker, o setupOpts) error {
 	if lay.Rig && len(cfg.Rigs) <= 1 {
 		if !radioAsked {
 			step("Radio")
+		} else {
+			profs, _ = profile.All(userProfileDir()) // the radio chosen above may be a profile its search just saved
 		}
 		current := ""
 		if len(cfg.Rigs) == 1 {
@@ -880,6 +882,9 @@ func chooseActivities(a *asker, o setupOpts, radio bool) (layout, []string, erro
 			}
 			fmt.Fprintln(a.out, "type the numbers of the ones you want, like: 1 4")
 		}
+	}
+	for i := range ids { // --activities WINLINK is winlink: the prompt below and Resolve must agree
+		ids[i] = strings.ToLower(strings.TrimSpace(ids[i]))
 	}
 	modem := o.winlinkModem
 	if modem == "" && radio && !o.yes && slices.Contains(ids, "winlink") {

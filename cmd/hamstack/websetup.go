@@ -23,19 +23,27 @@ func setupArgs(value string) (args, names []string, summary string, err error) {
 		return nil, nil, "", fmt.Errorf("invalid setup request")
 	}
 	radio := q.Get("radio")
+	var prof *profile.Profile
 	if radio != "" {
 		profs, err := profile.All(userProfileDir())
 		if err != nil {
 			return nil, nil, "", err
 		}
-		if findProfile(profs, radio) == nil {
+		if prof = findProfile(profs, radio); prof == nil {
 			return nil, nil, "", fmt.Errorf("unknown radio %q", radio)
+		}
+		// Setup sets up one radio: with more already, it keeps them as they are, so it must not promise this one.
+		if n := len(loadCfg().Rigs); n > 1 {
+			return nil, nil, "", fmt.Errorf("this station already has %d radios, which setup leaves as they are: change them on the Rigs tab (or Radios), or choose No radio here", n)
 		}
 	}
 	acts := strings.Split(q.Get("activities"), ",")
 	plan, err := activity.Resolve(acts, radio != "", q.Get("modem"))
 	if err != nil {
 		return nil, nil, "", err
+	}
+	if prof != nil && config.IsHFModem(plan.Modem) && !prof.HasCAT() { // setup would put Direwolf in its place (reconcileModem)
+		return nil, nil, "", fmt.Errorf("%s has no CAT control, and %s is keyed through CAT: choose VHF/UHF packet (Direwolf) for this radio, or a radio with CAT for HF", prof.Name, plan.Modem)
 	}
 	programs := plan.Programs
 	if q.Has("programs") {

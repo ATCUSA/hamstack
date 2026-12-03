@@ -2,12 +2,15 @@ package web
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -32,12 +35,26 @@ func (h *httpsOnly) Close() error {
 func redirectPlainHTTP(l net.Listener) net.Listener {
 	h := &httpsOnly{Listener: l, conns: make(chan net.Conn), errc: make(chan error, 1), done: make(chan struct{})}
 	go func() {
+		delay := 5 * time.Millisecond
 		for {
 			c, err := l.Accept()
+			if ne, ok := err.(net.Error); ok && ne.Timeout() || isTemporaryAccept(err) {
+				// Out of file descriptors for a moment (EMFILE, ENFILE): wait and try again, as http.Server does, rather
+				// than closing the dashboard for good.
+				select {
+				case <-time.After(delay):
+				case <-h.done:
+					h.errc <- net.ErrClosed
+					return
+				}
+				delay = min(delay*2, time.Second)
+				continue
+			}
 			if err != nil {
 				h.errc <- err
 				return
 			}
+			delay = 5 * time.Millisecond
 			go h.sort(c) // peeked off the accept loop: a client that sends nothing holds up no one else
 		}
 	}()
@@ -63,7 +80,8 @@ func (h *httpsOnly) sort(c net.Conn) {
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	req, err := http.ReadRequest(br)
+	// Read through a limit: http.ReadRequest has none of its own, and this runs before http.Server's limits do.
+	req, err := http.ReadRequest(bufio.NewReader(io.LimitReader(br, 16<<10)))
 	if err != nil {
 		return
 	}
@@ -135,4 +153,9 @@ func portRedirect(dashPort string) http.Handler {
 		}
 		http.Redirect(w, r, to, http.StatusPermanentRedirect)
 	})
+}
+
+// isTemporaryAccept is an accept error worth waiting out: the process or the system is out of file descriptors.
+func isTemporaryAccept(err error) bool {
+	return errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE) || errors.Is(err, syscall.ECONNABORTED)
 }

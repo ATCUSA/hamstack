@@ -136,11 +136,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const sec=(title,...kids)=>el("div",{style:"display:grid;gap:6px"},el("b",{textContent:title}),...kids);
   const done=()=>{dlg.close();dlg.remove()};
   const review=async()=>{
-   const q=new URLSearchParams({radio:radio.value,activities:acts.filter(x=>x.cb.checked).map(x=>x.a.ID).join(","),modem:(modems.find(r=>r.checked)||{}).value||"",
+   const q=new URLSearchParams({radio:radio.value,activities:acts.filter(x=>x.cb.checked).map(x=>x.a.ID).join(","),modem:modemBox.hidden?"":((modems.find(r=>r.checked)||{}).value||""),
     programs:[...progs].filter(([,cb])=>cb.checked).map(([p])=>p).join(","),call:call.value.trim(),grid:grid.value.trim()}).toString();
    let plan;try{plan=await api("setup.plan","",q)}catch(e){return}
    done();
-   if(await askConfirm("Set up this station?\n\n"+String(plan||"").split("\n").slice(0,24).join("\n")+"\n\nIt runs in the background; progress and output show under Activity.","Set up"))
+   if(await askConfirm("Set up this station?\n\n"+String(plan||"")+"\n\nIt runs in the background; progress and output show under Activity.","Set up"))
     try{startedJob(await api("setup.run","",q,"",true))}catch(e){}
   };
   const dlg=el("dialog",{style:"background:var(--card);color:var(--fg);border:1px solid var(--line,#888);border-radius:12px;padding:18px;max-width:40em;width:92vw"},
@@ -381,10 +381,10 @@ document.addEventListener("DOMContentLoaded", () => {
     // Demo mode: two rigs on a simulated radio, wired together through the kernel's loopback card. Shown while it
     // is on even outside Expert mode, so it can always be turned off.
     if(data.Demo){
-     box.append(item("Demo mode","On: rigs sim-a and sim-b run "+data.Demo+" on a simulated radio, wired together through the kernel's loopback sound card. Nothing is transmitted.",[button("Turn off…",async()=>{try{const plan=await api("demo.off");if(await askConfirm("Turning demo mode off:\n\n"+plan,"Turn off"))startedJob(await api("demo.off","","","",true))}catch(e){}})]));
+     box.append(item("Demo mode","On: rigs sim-a and sim-b run "+data.Demo+" on a simulated radio, wired together through the kernel's loopback sound card. Nothing is transmitted.",[button("Turn off…",async()=>{try{const plan=await api("demo.off");if(await askConfirm("Turning demo mode off:\n\n"+plan,"Turn off"))startedJob(await api("demo.off","","",plan,true))}catch(e){}})]));
     }else if(expert){
      const modem=select([["","Choose a modem"],...(data.DemoModems||[]).map(m=>[m,m])],"");
-     box.append(item("Demo mode","Two rigs (sim-a and sim-b) on hamlib's dummy radio, wired to each other through the kernel's loopback sound card: try a modem pair with no radio. Nothing is transmitted. It loads a kernel module, so it asks for the administrator password; not in a container.",[modem,button("Turn on…",async()=>{if(!modem.value){show("Choose the modem for the two simulated radios first.");return}try{const plan=await api("demo.plan","",modem.value);if(await askConfirm("Turning demo mode on:\n\n"+plan,"Turn on"))startedJob(await api("demo.run","",modem.value,"",true))}catch(e){}})]));
+     box.append(item("Demo mode","Two rigs (sim-a and sim-b) on hamlib's dummy radio, wired to each other through the kernel's loopback sound card: try a modem pair with no radio. Nothing is transmitted. It loads a kernel module, so it asks for the administrator password; not in a container.",[modem,button("Turn on…",async()=>{const m=modem.value;if(!m){show("Choose the modem for the two simulated radios first.");return}try{const plan=await api("demo.plan","",m);if(await askConfirm("Turning demo mode on:\n\n"+plan,"Turn on"))startedJob(await api("demo.run","",m,plan,true))}catch(e){}})]));
     }
     panel.append(box);
    }

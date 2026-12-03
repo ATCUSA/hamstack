@@ -56,6 +56,22 @@ func TestPlainHTTPOnTheHTTPSPortIsRedirected(t *testing.T) {
 	if !strings.Contains(string(b), "DASHBOARD") {
 		t.Fatalf("HTTPS on the same port: %q", b)
 	}
+	// A request with an oversized header gets no answer (read through a 16 KB limit), and the next one still does.
+	big, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.WriteString(big, "GET / HTTP/1.1\r\nHost: x\r\nX-Big: "+strings.Repeat("a", 64<<10)+"\r\n\r\n")
+	reply, _ := io.ReadAll(big)
+	big.Close()
+	if strings.Contains(string(reply), "308") {
+		t.Errorf("an oversized request was answered: %.80q", reply)
+	}
+	if r, err := c.Get("http://" + addr + "/"); err != nil || r.StatusCode != http.StatusPermanentRedirect {
+		t.Fatalf("after an oversized request: %v", err)
+	} else {
+		r.Body.Close()
+	}
 	// A client that connects and says nothing must not stop the next one.
 	idle, _ := net.Dial("tcp", addr)
 	defer idle.Close()

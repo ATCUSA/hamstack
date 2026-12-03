@@ -598,7 +598,7 @@ sc_modemswitch() {
   fails "mercury stopped for xara" active mercury@dummy
   eq "xara is the one enabled" "$(systemctl --user is-enabled hamstack-xara@dummy.service 2>/dev/null)" enabled
   expect_out "its unit runs hamstack run xara" "run xara dummy" systemctl --user show -p ExecStart hamstack-xara@dummy.service
-  expect_out "with xara there, it gets as far as the sound card (the dummy radio has none)" "no sound card for xara" hamstack run xara dummy
+  expect_out "with xara there, it gets as far as the sound card (the dummy radio has none)" "no sound card, and xara needs one" hamstack run xara dummy
   expect_out "units show gives xara's command line" "xara --call K0TEST --hf 2300 --audio alsa .*--ptt rigctld:127.0.0.1:[0-9]+ --addr 127.0.0.1 --port 8300 --kiss-port off" hamstack units show
   hamstack pat sync >/dev/null 2>&1
   check "Pat's VARA points at xara's port (the one Mercury had)" grep -q '"localhost:8300"' "$HOME/.config/hamstack/pat/k0test.json"
@@ -862,7 +862,7 @@ sc_nopat() {
   eq "a support report is written" "$?" 0
   (cd /tmp/hamstack-report && python3 -c 'import zipfile; zipfile.ZipFile("r.zip").extractall()')
   check "with the dashboard's log lines in it" grep -q "hamstack-web" /tmp/hamstack-report/logs/hamstack-web.service.log
-  expect_no "and the computer's name hidden" "$(hostname)" cat /tmp/hamstack-report/summary.txt /tmp/hamstack-report/logs/hamstack-web.service.log
+  check "and the computer's name hidden" bash -c 'f=(/tmp/hamstack-report/summary.txt /tmp/hamstack-report/logs/hamstack-web.service.log); test -r "${f[0]}" && test -r "${f[1]}" && ! grep -qF -- "$(hostname)" "${f[@]}"'
   expect_out "a time the journal cannot take is refused" "not a time the journal understands" hamstack report --since '1h; id' /tmp/hamstack-report/x.zip
   fails "no Pat service without a station" test -e "$HOME/.config/systemd/user/hamstack-pat.service"
   command -v pat >/dev/null || hamstack install pat --yes </dev/null >/tmp/hamstack-nopat-pat.log 2>&1 # not left by an earlier scenario
@@ -891,11 +891,12 @@ sc_nopat() {
 # runs in the Pop!_OS VM; a container shares the host's kernel and cannot load the module, so it is skipped there.
 sc_simradio() {
   reset
-  sudo modprobe snd-aloop pcm_substreams=1 2>/dev/null
-  if ! grep -q Loopback /proc/asound/cards 2>/dev/null; then
-    echo "SKIP: simulated radio (no ALSA loopback card: a container cannot load snd-aloop; run it in the VM)"
+  if systemd-detect-virt -q -c; then
+    echo "SKIP: simulated radio (a container cannot load snd-aloop; run it in the VM)"
     return
   fi
+  sudo modprobe snd-aloop pcm_substreams=1
+  check "the loopback card is there" grep -q Loopback /proc/asound/cards
   hamstack install direwolf hamlib --yes </dev/null >/tmp/hamstack-sim-install.log 2>&1
   eq "Direwolf and hamlib install" "$?" 0
   mkdir -p ~/.config/hamstack/profiles
@@ -908,7 +909,7 @@ sc_simradio() {
   check "and the other rig the loopback's other end" hamstack rig set b audio plughw:CARD=Loopback,DEV=1
   expect_out "a device name with anything else in it is refused" "is not a sound card" hamstack rig set a audio $'plughw:0\nPTT RIG'
   hamstack start >/tmp/hamstack-sim-start.log 2>&1
-  local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-direwolf@a hamstack-direwolf@b && break; sleep 1; done
+  local i; for i in $(seq 1 20); do systemctl --user is-active -q hamstack-direwolf@a && systemctl --user is-active -q hamstack-direwolf@b && break; sleep 1; done
   eq "both Direwolfs run, each listening through its rig's shared device" "$(systemctl --user is-active hamstack-direwolf@a hamstack-direwolf@b | sort -u)" active
   sleep 3
   (timeout 20 hamstack packet listen --rig b >/tmp/hamstack-sim-b.txt 2>&1 &)
@@ -944,7 +945,8 @@ sc_hfpair() {
   eq "demo mode turns on" "$?" 0
   expect_out "with two rigs on the loopback card's two ends" "sim-b +Simulated radio.*Loopback" hamstack rigs
   expect_out "and says it is on" "Demo mode is on: rigs sim-a \(xara\), sim-b \(xara\)" hamstack demo
-  cat >/tmp/hf-link.py <<'PY'
+  local py; py=$(mktemp -d)
+  cat >"$py/hf-link.py" <<'PY'
 # B listens, A connects, A sends a line on its data port, B must receive it. argv: vara|ardop A_CMD B_CMD SECONDS
 import socket, sys, time, select
 proto, a_cmd, b_cmd = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
@@ -959,7 +961,7 @@ if proto == "ardop":
     send(B, "MYCALL K0EOC"); send(B, "LISTEN TRUE"); send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "ARQCALL K0EOC 5")
 else:
     send(B, "MYCALL K0EOC"); send(B, "LISTEN ON"); send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "CONNECT K0TEST K0EOC")
-msg = b"hello over the simulated link"; log = {A: "", B: ""}; got = b""; sent = False
+msg = b"hello over the simulated link"; log = {A: [], B: []}; pend = {A: "", B: ""}; got = b""; sent = False
 deadline = time.time() + float(sys.argv[4])
 while time.time() < deadline:
     r, _, _ = select.select([x for x in (A, B, ad, bd) if x], [], [], 1)
@@ -967,9 +969,12 @@ while time.time() < deadline:
         data = s.recv(4096)
         if s is bd: got += data; continue
         if s is ad: continue
-        for line in data.decode(errors="replace").replace("\n", "\r").split("\r"):
-            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {'A' if s is A else 'B'}: {line.strip()}", flush=True); log[s] += line + "\n"
-    if not sent and "CONNECTED" in log[A] and (proto == "ardop" or "CONNECTED" in log[B]):
+        pend[s] += data.decode(errors="replace").replace("\n", "\r")
+        *lines, pend[s] = pend[s].split("\r")  # a record cut across two reads waits for its end
+        for line in lines:
+            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {'A' if s is A else 'B'}: {line.strip()}", flush=True); log[s].append(line.strip())
+    up = lambda x: any(l.startswith("CONNECTED") for l in log[x])
+    if not sent and up(A) and (proto == "ardop" or up(B)):
         if proto == "ardop": ad.sendall(len(msg).to_bytes(2, "big") + msg)
         else: ad, bd = conn(a_cmd + 1), conn(b_cmd + 1); ad.sendall(msg + b"\r\n")
         sent = True
@@ -985,8 +990,9 @@ PY
     hamstack start >/tmp/hamstack-hfpair-start.log 2>&1
     for i in $(seq 1 30); do ss -ltn | grep -q ':8300 ' && ss -ltn | grep -q ':8310 ' && break; sleep 1; done
     eq "both rigs run $m on the loopback card" "$(systemctl --user is-active hamstack-$m@sim-a hamstack-$m@sim-b | sort -u)" active
-    expect_out "b receives what a sends, over a $m connection" "B RECEIVED: hello over the simulated link" timeout 280 python3 /tmp/hf-link.py $proto 8300 8310 240
+    expect_out "b receives what a sends, over a $m connection" "B RECEIVED: hello over the simulated link" timeout 280 python3 -I "$py/hf-link.py" $proto 8300 8310 240
   done
+  rm -rf "$py"
   hamstack demo off --yes </dev/null >/tmp/hamstack-demo-off.log 2>&1
   eq "demo mode turns off" "$?" 0
   expect_no "and its rigs are gone" "sim-a|sim-b" hamstack rigs
@@ -1010,12 +1016,14 @@ sc_data2gpair() {
   hamstack rig add b --profile simradio --modem data2g >/dev/null 2>&1
   check "a Data2G rig takes two named pipes for its sound" hamstack rig set a audio "pipe:$HOME/sim/ba,$HOME/sim/ab"
   check "and the other rig their other ends" hamstack rig set b audio "pipe:$HOME/sim/ab,$HOME/sim/ba"
-  expect_out "pipe sound on a rig that does not run Data2G is refused" "for a Data2G rig only" bash -c 'hamstack rig set a modem direwolf >/dev/null 2>&1; hamstack rig set a audio pipe:/x,/y; hamstack rig set a modem data2g >/dev/null 2>&1'
+  expect_out "a rig on pipes cannot switch to a modem that would take them for a sound card" "only Data2G can use" hamstack rig set a modem direwolf
+  local since; since=$(date '+%Y-%m-%d %H:%M:%S')
   hamstack start >/tmp/hamstack-d2gpair-start.log 2>&1
   local i; for i in $(seq 1 30); do ss -ltn | grep -q ':8310 ' && ss -ltn | grep -q ':8300 ' && break; sleep 1; done
   eq "both Data2Gs run, on the pipes" "$(systemctl --user is-active hamstack-data2g@a hamstack-data2g@b | sort -u)" active
-  expect_out "Data2G is given the pipes" "audio: in $HOME/sim/ba, out $HOME/sim/ab" journalctl --user -u hamstack-data2g@a -q --no-pager
-  cat >/tmp/d2g-link.py <<'PY'
+  expect_out "Data2G is given the pipes" "audio: in $HOME/sim/ba, out $HOME/sim/ab" journalctl --user -u hamstack-data2g@a -q --no-pager --since "$since"
+  local py; py=$(mktemp -d)
+  cat >"$py/d2g-link.py" <<'PY'
 # Two Data2G modems on one machine: B listens, A connects, A sends a line, B must receive it.
 import socket, sys, time, select
 a_cmd, b_cmd = int(sys.argv[1]), int(sys.argv[2])
@@ -1025,7 +1033,7 @@ def send(s, line): s.sendall((line + "\r").encode())
 A, B = conn(a_cmd), conn(b_cmd)
 send(B, "MYCALL K0EOC"); send(B, "LISTEN ON")
 send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "CONNECT K0TEST K0EOC")
-log = {A: "", B: ""}; names = {A: "A", B: "B"}
+log = {A: [], B: []}; pend = {A: "", B: ""}; names = {A: "A", B: "B"}
 deadline = time.time() + float(sys.argv[3]); ad = bd = None; got = b""
 while time.time() < deadline:
     socks = [A, B] + [x for x in (ad, bd) if x]
@@ -1034,15 +1042,18 @@ while time.time() < deadline:
         data = s.recv(4096)
         if s is bd: got += data; continue
         if s is ad: continue
-        for line in data.decode(errors="replace").replace("\n", "\r").split("\r"):
-            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {names[s]}: {line.strip()}", flush=True); log[s] += line + "\n"
-    if "CONNECTED" in log[A] and "CONNECTED" in log[B] and ad is None:
+        pend[s] += data.decode(errors="replace").replace("\n", "\r")
+        *lines, pend[s] = pend[s].split("\r")  # a record cut across two reads waits for its end
+        for line in lines:
+            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {names[s]}: {line.strip()}", flush=True); log[s].append(line.strip())
+    up = lambda x: any(l.startswith("CONNECTED") for l in log[x])
+    if up(A) and up(B) and ad is None:
         ad, bd = conn(a_cmd + 1), conn(b_cmd + 1); ad.sendall(b"hello over the simulated link\r\n")
     if b"hello over the simulated link" in got:
         print("B RECEIVED:", got.decode(errors="replace").strip()); send(A, "DISCONNECT"); time.sleep(3); sys.exit(0)
 print("NOT RECEIVED; B data so far:", got[:200]); sys.exit(1)
 PY
-  expect_out "b receives what a sends, over a Data2G connection" "B RECEIVED: hello over the simulated link" timeout 150 python3 /tmp/d2g-link.py 8300 8310 120
+  expect_out "b receives what a sends, over a Data2G connection" "B RECEIVED: hello over the simulated link" timeout 150 python3 -I "$py/d2g-link.py" 8300 8310 120; rm -rf "$py"
   hamstack stop >/dev/null 2>&1
 }
 

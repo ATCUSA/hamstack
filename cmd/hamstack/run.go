@@ -149,6 +149,9 @@ func resolveCAT(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) (strin
 // card is found by USB identity first (card numbers and ids can change between boots and ports), then
 // by its saved ALSA id, then by the profile's hints.
 func resolveAudio(r config.Rig, prof profile.Profile, snap usbdev.Snapshot) string {
+	if strings.HasPrefix(r.Audio, "pipe:") { // Data2G's named pipes, set on purpose: even on the "No radio" profile
+		return r.Audio
+	}
 	if prof.Audio.Null {
 		return ""
 	}

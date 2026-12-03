@@ -65,3 +65,18 @@ func TestJournalTime(t *testing.T) {
 		}
 	}
 }
+
+// A callsign, grid, account or computer name repeated with one separator is hidden every time (review finding: the
+// first match took the space the second one needed).
+func TestRedactAdjacentRepeats(t *testing.T) {
+	id := Identity{Callsigns: []string{"K1ABC"}, Grids: []string{"EM10dg"}, User: "tester", Host: "shack"}
+	got := Redact("K1ABC K1ABC K1ABC EM10dg EM10dg tester tester shack shack", id)
+	for _, leak := range []string{"K1ABC", "EM10dg", "tester", "shack"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("%s left in %q", leak, got)
+		}
+	}
+	if got := Redact("K1ABCD", id); got != "K1ABCD" {
+		t.Errorf("an embedded word is not a callsign: %q", got)
+	}
+}

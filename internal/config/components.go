@@ -302,6 +302,15 @@ func (r *Rig) SetAltModems(list []string) error {
 	return nil
 }
 
+// PipeAudioFor refuses a modem other than Data2G on a rig whose sound is two named pipes (Data2G's own way of testing
+// without a sound card): another modem would be handed the pipe string as its sound card and fail to start.
+func (r Rig) PipeAudioFor(modem string) error {
+	if strings.HasPrefix(r.Audio, "pipe:") && modem != Data2G {
+		return fmt.Errorf("rig %s's sound is two named pipes, which only Data2G can use: give it a sound card first (hamstack rig set %s audio CARD)", r.ID, r.ID)
+	}
+	return nil
+}
+
 // SwitchModem makes another of the rig's HF modems the one it runs; the one it ran becomes an alternative.
 func (r *Rig) SwitchModem(to string) error {
 	to = strings.ToLower(to)
@@ -310,6 +319,9 @@ func (r *Rig) SwitchModem(to string) error {
 	}
 	if !slices.Contains(r.Alt, to) {
 		return fmt.Errorf("rig %s has no %s set up to switch to (its modems: %s)", r.ID, to, strings.Join(r.HFModems(), ", "))
+	}
+	if err := r.PipeAudioFor(to); err != nil {
+		return err
 	}
 	alt := []string{}
 	if IsHFModem(r.Modem) {

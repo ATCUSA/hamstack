@@ -288,7 +288,9 @@ Remote is preselected at 127.0.0.1 port 10000: press **Connect**. A second Mercu
 Mercury's UI port has no password, can make Mercury transmit, and listens on every interface. So, with Mercury UI
 installed, Mercury opens it only where hamstack's firewall helper is installed and has approved the port, applying
 the rule that keeps it to this computer each time Mercury starts; otherwise Mercury starts without it and its log
-says why. Tested in incus containers; not yet with a radio.
+says why. The exception is the Expert setting "Mercury's UI port on the network" (`hamstack config set ui on`): it
+opens the port to the whole network, with no firewall check, for mercury-qt on another computer. The rule stays in
+place while the helper has approved the port, even after Mercury UI is removed. Tested in incus containers; not yet with a radio.
 The proxy is tested against a stand-in for ardopcf's page. The real page has been seen to start and serve its
 script; it has not been watched on a real radio.
 

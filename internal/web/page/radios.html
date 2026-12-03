@@ -155,7 +155,7 @@ function drawSound(p) {
   if ((s.choices || []).length) {
     const pick = el("select", {"aria-label": "The radio's sound card", onchange: e => { soundPick[p.id] = e.target.value; }});
     pick.append(el("option", {value: "", textContent: "Find it by itself"}));
-    for (const c of s.choices) pick.append(el("option", {value: c.id, textContent: c.label + (c.id === s.card ? " (in use)" : "")}));
+    for (const c of s.choices) pick.append(el("option", {value: c.id, textContent: c.label + (c.label !== c.id ? " (" + c.id + ")" : "") + (c.id === s.card ? " (in use)" : "")}));
     pick.value = soundPick[p.id] ?? (s.choices.some(c => c.id === s.card) ? s.card : "");
     box.append(el("div", {className: "actions", style: "justify-content:flex-start;align-items:center"},
       el("label", {textContent: "The radio's sound card: "}), pick,

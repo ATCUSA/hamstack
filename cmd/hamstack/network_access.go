@@ -106,9 +106,10 @@ func firewallPolicy(c config.Config) []firewallPort {
 		}
 		if strings.HasSuffix(t.ID, "/ui") {
 			// Mercury's UI port, opened for Mercury UI in the dashboard (no password, it can make Mercury transmit): held
-			// to this computer, and only while Mercury UI is installed and the helper has approved the port: a rig that
+			// to this computer whenever the helper has approved the port, not only while Mercury UI is installed (a
+			// Mercury started before Mercury UI was removed still listens). An unapproved port is left out: a rig that
 			// became Mercury after the helper was installed must not make it refuse every policy change.
-			if mercuryUIInstalled() && firewallApproves(t.Port) {
+			if firewallApproves(t.Port) {
 				out = append(out, firewallPort{t.Port, config.AccessLocal})
 			}
 			continue

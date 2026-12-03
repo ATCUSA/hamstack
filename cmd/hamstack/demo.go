@@ -51,8 +51,9 @@ func demoOnSteps(cfg config.Config, env install.Env, modem string) (steps []inst
 		return nil, "", nil, fmt.Errorf("demo mode needs a station (the modems identify with its callsign): hamstack station add ID --callsign CALL")
 	}
 	for _, id := range demoRigs {
-		if _, ok := cfg.RigByID(id); ok {
-			return nil, "", nil, fmt.Errorf("rig %s already exists: demo mode is on (hamstack demo off), or remove that rig first", id)
+		// A demo rig left by a turn-on that failed half way is picked up again; a rig of your own by that name is not.
+		if r, ok := cfg.RigByIDValue(id); ok && !isDemoRig(r) {
+			return nil, "", nil, fmt.Errorf("you have a rig called %s, which demo mode would use: rename or remove it first", id)
 		}
 	}
 	if env.Helper != "" {
@@ -60,7 +61,7 @@ func demoOnSteps(cfg config.Config, env install.Env, modem string) (steps []inst
 	}
 	inContainer, haveModule, loaded, substreams := demoFacts()
 	switch {
-	case !loaded && inContainer:
+	case inContainer: // even with the host's module visible: its boot files would be the container's, not the kernel's
 		return nil, "", nil, fmt.Errorf("demo mode needs the kernel's loopback sound card (snd-aloop), and a container cannot load kernel modules: use a VM or a computer")
 	case !loaded && !haveModule:
 		return nil, "", nil, fmt.Errorf("this kernel has no loopback sound card module (snd-aloop), which demo mode needs")
@@ -77,6 +78,9 @@ func demoOnSteps(cfg config.Config, env install.Env, modem string) (steps []inst
 			return nil, "", nil, err
 		}
 		steps = append(steps, install.Step{Desc: "Load the kernel's loopback sound card (snd-aloop)", Cmd: cmd, Track: func() func() []ledger.Change {
+			if _, _, loadedNow, _ := demoFacts(); loadedNow { // loaded by something else since the plan: not demo mode's
+				return func() []ledger.Change { return nil }
+			}
 			return func() []ledger.Change {
 				return []ledger.Change{{Kind: ledger.Modules, Role: ledger.Support, For: demoFeature, Names: []string{"snd-aloop"}}}
 			}
@@ -109,6 +113,10 @@ func addDemoRigs(modem string) error {
 	before := cloneConfig(cfg)
 	a := &asker{in: bufio.NewReader(strings.NewReader("")), out: os.Stdout}
 	for i, id := range demoRigs {
+		if r, ok := cfg.RigByID(id); ok && isDemoRig(*r) {
+			r.Modem = modem // there from an earlier try: set it to this modem and go on
+			continue
+		}
 		sp := rigSpec{ID: id, Name: "Demo " + strings.ToUpper(id[len(id)-1:]), Profile: demoProfile, Modem: modem, Audio: fmt.Sprintf("plughw:CARD=Loopback,DEV=%d", i)}
 		if _, err := addRigNamed(a, &cfg, sp); err != nil {
 			return err
@@ -140,13 +148,19 @@ func demoServices(cfg config.Config) []string {
 	return out
 }
 
+// isDemoRig says a rig is one demo mode made: its name and its radio and sound card are demo mode's, so a rig of
+// your own that happens to be called sim-a is never removed.
+func isDemoRig(r config.Rig) bool {
+	return slices.Contains(demoRigs, r.ID) && r.Profile == demoProfile && strings.Contains(r.Audio, "CARD=Loopback")
+}
+
 // demoOffSteps removes the demo rigs and undoes what demo mode did to the system: only what the ledger says it did
 // (a loopback card loaded some other way stays).
 func demoOffSteps(cfg config.Config, env install.Env, home string) ([]install.Step, error) {
 	var steps []install.Step
 	var ids []string
 	for _, id := range demoRigs {
-		if _, ok := cfg.RigByID(id); ok {
+		if r, ok := cfg.RigByIDValue(id); ok && isDemoRig(r) {
 			ids = append(ids, id)
 		}
 	}
@@ -158,6 +172,9 @@ func demoOffSteps(cfg config.Config, env install.Env, home string) ([]install.St
 			}
 			before := cloneConfig(cfg)
 			for _, id := range ids {
+				if r, ok := cfg.RigByIDValue(id); !ok || !isDemoRig(r) {
+					continue // changed since the plan: no longer demo mode's to remove
+				}
 				if err := cfg.RemoveRig(id); err != nil {
 					return err
 				}
@@ -172,7 +189,10 @@ func demoOffSteps(cfg config.Config, env install.Env, home string) ([]install.St
 			return err
 		}})
 	}
-	changes, _ := ledger.Load(home)
+	changes, err := ledger.Load(home)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read hamstack's record of changes (%s), so demo mode's files cannot be removed safely: %w", ledger.Path(home), err)
+	}
 	for _, c := range changes {
 		if c.For != demoFeature {
 			continue
@@ -233,7 +253,7 @@ func cmdDemo(args []string) error {
 	case "status":
 		var on []string
 		for _, id := range demoRigs {
-			if r, ok := cfg.RigByIDValue(id); ok {
+			if r, ok := cfg.RigByIDValue(id); ok && isDemoRig(r) {
 				on = append(on, id+" ("+orDash(r.Modem)+")")
 			}
 		}
@@ -304,18 +324,24 @@ func demoJob(r web.ManagementRequest) (any, error) {
 		}
 		args, title = []string{"demo", "on", "--modem", r.Value, "--yes"}, "Demo mode on"
 	}
+	var buf bytes.Buffer
+	for _, n := range notes {
+		buf.WriteString("Note: " + n + "\n")
+	}
+	if err := install.Run(steps, install.Options{DryRun: true, Yes: true, Out: &buf, In: strings.NewReader(""), Notice: notice}); err != nil {
+		return nil, err
+	}
+	plan := buf.String()
 	if r.Action == "demo.plan" || (r.Action == "demo.off" && !r.Confirm) {
-		var buf bytes.Buffer
-		for _, n := range notes {
-			buf.WriteString("Note: " + n + "\n")
-		}
-		if err := install.Run(steps, install.Options{DryRun: true, Yes: true, Out: &buf, In: strings.NewReader(""), Notice: notice}); err != nil {
-			return nil, err
-		}
-		return buf.String(), nil
+		return plan, nil
 	}
 	if !r.Confirm {
 		return nil, fmt.Errorf("review the plan and confirm")
+	}
+	// The page sends back the plan it showed: if the computer changed since (the module loaded or unloaded, a file
+	// written), the job would run steps no one saw.
+	if r.Extra != plan {
+		return nil, fmt.Errorf("the plan changed since it was shown: review it again")
 	}
 	spec := jobSpec{Title: title, Kind: "install", Cmds: [][]string{args}, Cancelable: true}
 	if sudo := needsSudo(steps); len(sudo) > 0 && !sudoPasswordless() {
@@ -336,8 +362,10 @@ func demoJob(r web.ManagementRequest) (any, error) {
 
 // demoState is the dashboard's view of demo mode: the modem the demo rigs run, "" when it is off.
 func demoState(cfg config.Config) string {
-	if r, ok := cfg.RigByIDValue(demoRigs[0]); ok {
-		return orDash(r.Modem)
+	for _, id := range demoRigs {
+		if r, ok := cfg.RigByIDValue(id); ok && isDemoRig(r) {
+			return orDash(r.Modem)
+		}
 	}
 	return ""
 }

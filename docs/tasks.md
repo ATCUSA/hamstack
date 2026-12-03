@@ -193,6 +193,9 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - **Start at login with two radio programs** (or one and the modem): they would fight over the radio; warn when a second one is set to start.
   - Smaller: the false "restart needed" marker for pat and rigctld; "Update hamstack" offered when up to date; Updates and Settings blank while loading; the Radios page lacks the station line and notices.
 - [ ] **Terminals in the dashboard** (owner asked 2026-11-26, future): two kinds, each with its own warning. (1) A hamstack terminal: a terminal window in the browser that runs only the hamstack command line and its terminal interface (no shell), so the station can be run remotely from the web; normal Settings, with a warning that whoever is logged in to the dashboard can change the station and make it transmit. (2) A full terminal session (a shell as this computer's user) in Expert mode only, with a stronger warning (full control of the computer), asking for the dashboard password again. Today there is one opt-in "Interactive CLI / TUI console" in Remote access (Expert) that gives a full shell; it becomes (2), and (1) is new.
+- [ ] **Review follow-ups (PR #14, CodeRabbit, 2026-12-02), test design, not bugs:** pass system access in as a parameter
+  so tests can fake it: the support report's collection (files, commands), xara's `--help` probe, the Radios page's
+  sound card list, the remote desktop's user-manager lookup. The fixed findings are in the commit "Review fixes".
 - [ ] **xara-monitor** (on hold, owner 2026-12-02, until xara has it again as a feature): anelson's xara ships its
   monitor as a separate program, xara-monitor, which hamstack installs but does not run; the monitor setting starts
   xara without --monitor and says so.

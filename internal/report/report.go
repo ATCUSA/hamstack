@@ -70,7 +70,9 @@ func Redact(text string, id Identity) string {
 		word(id.Host, "host")
 	}
 	for _, r := range rules {
-		text = r.re.ReplaceAllString(text, r.to)
+		// Twice: a match takes the separator after it, so in "K1ABC K1ABC" the second copy has no boundary of its own
+		// left on the first pass (matches do not overlap). Only every other copy can be missed, so twice is enough.
+		text = r.re.ReplaceAllString(r.re.ReplaceAllString(text, r.to), r.to)
 	}
 	return text
 }

@@ -55,6 +55,8 @@ Then: v2 starts as a new sibling project with hamgo staged locally (owner decisi
 ## Not working quite right
 - [x] 2026-11-15: dashboard logins survive a restart (private file, cookies stored hashed, ended by a password change). The first restart onto this build still logs out; verify the one after. Flaky: `TestOnlyOneJobRunsAtATime...` can time out when packages test in parallel.
 - [ ] `hamstack rig list` does not exist (the command to list rigs is under `hamstack rig`; check the help).
+- [ ] (2026-12-02) Doctor's "hamstack enable" and "pat sync" buttons fail from the dashboard: its command runner only knows restart, start and units install (found reading `webmanage.go`).
+- [ ] (2026-12-02) `pat sync` sets Pat's `ardop.rig` only when it is empty, so a stale rig stays, and Doctor does not flag it.
 
 ## Multi-window apps (decided 2026-11-15: IceWM, native defaults)
 Decision: run IceWM (official package on Arch, Debian and Fedora; no config of ours) on each app display, plain `icewm` only (never `icewm-session`, which runs the user's own startup script). Matchbox is no longer installed (it is not in Arch's official repos, so Arch and Fedora had no window manager at all); a machine that already has it keeps working. Built and committed; still to verify on the Pi: install `icewm` (Settings, Remote access), open WSJT-X, check the waterfall window has a frame and a taskbar button, and noVNC scaling.

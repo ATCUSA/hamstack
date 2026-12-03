@@ -528,6 +528,42 @@ footer.site .links {
   border-radius: var(--radius);
   background: var(--surface);
 }
+.shots a[data-zoom] {
+  cursor: zoom-in;
+}
+#zoom {
+  max-width: 96vw;
+  max-height: 96vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: zoom-out;
+}
+#zoom::backdrop {
+  background: rgb(0 0 0 / 0.8);
+}
+#zoom img {
+  display: block;
+  max-width: 96vw;
+  max-height: 96vh;
+  width: auto;
+  height: auto;
+}
+.zoom-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
 .shots figcaption {
   color: var(--muted);
   font-size: 0.9rem;

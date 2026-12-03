@@ -7,7 +7,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "deploy": "astro build && wrangler deploy"
+    "deploy": "test -n \"$SITE_URL\" || { echo 'Set SITE_URL to the site address, for example SITE_URL=https://hamstack.example.com' >&2; exit 1; }; astro build && wrangler deploy"
   },
   "engines": {
     "node": ">=22.23.4"

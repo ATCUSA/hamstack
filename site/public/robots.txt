@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://hamstack.u.dev/sitemap.xml

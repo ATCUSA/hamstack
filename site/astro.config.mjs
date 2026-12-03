@@ -10,7 +10,9 @@ const docSlugs = readdirSync(new URL("../docs/", import.meta.url))
 
 // A fully static site: no adapter and no server code. Wrangler serves ./dist as Workers static assets.
 export default defineConfig({
-  site: "https://hamstack.u.dev",
+  // The real domain comes from SITE_URL at deploy time (package.json's deploy refuses without it), so it stays out of the
+  // repository; local and CI builds use localhost.
+  site: process.env.SITE_URL || "http://localhost:4321",
   output: "static",
   compressHTML: true,
   build: {

@@ -1,6 +1,6 @@
 # hamstack website
 
-The landing page at <https://hamstack.u.dev>, built with [Astro](https://astro.build) as a fully static site and served by a
+The landing page, built with [Astro](https://astro.build) as a fully static site and served by a
 Cloudflare Worker using [static assets](https://developers.cloudflare.com/workers/static-assets/) (no server code).
 
 ```sh
@@ -32,18 +32,21 @@ task site:deploy      # build, then wrangler deploy
 | `src/layouts/DocsLayout.astro`, `src/styles/docs.css` | the docs chrome (sidebar, table of contents, prose styles) |
 | `src/layouts/Base.astro` | the `<head>`: title, description, social tags, canonical URL |
 | `public/_headers` | security headers and caching (the Content-Security-Policy only allows this site's own scripts) |
-| `wrangler.jsonc` | the Worker: serves `./dist`, and binds the custom domain |
+| `wrangler.jsonc` | the Worker: serves `./dist` (its custom domain is attached in the Cloudflare dashboard, not here) |
 
 ## Deploying
 
 The domain's zone has to be on the Cloudflare account you deploy to, and wrangler has to be logged in (`pnpm exec wrangler login`).
-Choose the account with an environment variable rather than committing its id:
+Choose the account and give the site's address with environment variables rather than committing them:
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=<account id> task site:deploy
+CLOUDFLARE_ACCOUNT_ID=<account id> SITE_URL=https://<domain> task site:deploy
 ```
 
-To use another domain, change `routes` in `wrangler.jsonc` (and `site` in `astro.config.mjs`).
+`SITE_URL` becomes the canonical links, `og:url`, the sitemap and the sitemap line in `robots.txt`; the deploy refuses to
+run without it (other builds use `http://localhost:4321`). The domain itself is attached once in the Cloudflare dashboard
+(Workers, hamstack-site, Domains & Routes); deploys leave it alone. To move to another domain, attach that one there and
+deploy with its `SITE_URL`.
 
 ## Notes
 

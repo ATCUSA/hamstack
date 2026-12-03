@@ -129,11 +129,15 @@ pat           <span class="t-ok">active (running)</span>
         <div class="shots">
           {shots.map(([file, alt, caption]) => (
             <figure>
-              <a href={`/screenshots/${file}.png`}><img src={`/screenshots/${file}.png`} alt={alt} width={file.startsWith("tui") ? 2078 : 1920} height={file.startsWith("tui") ? 954 : 1230} loading="lazy" decoding="async" /></a>
+              <a href={`/screenshots/${file}.png`} data-zoom aria-label={`Enlarge: ${alt}`}><img src={`/screenshots/${file}.png`} alt={alt} width={file.startsWith("tui") ? 2078 : 1920} height={file.startsWith("tui") ? 954 : 1230} loading="lazy" decoding="async" /></a>
               <figcaption>{caption}</figcaption>
             </figure>
           ))}
         </div>
+        <dialog id="zoom" aria-label="Screenshot">
+          <button type="button" class="zoom-close" aria-label="Close">×</button>
+          <img alt="" />
+        </dialog>
       </section>
 
       <section id="features">
@@ -212,6 +216,20 @@ pat           <span class="t-ok">active (running)</span>
         setTimeout(() => (btn.textContent = "Copy"), 1800);
       });
     });
+
+    // Screenshots open full size over the page (Esc, the button or a click closes it); without script the link opens the image.
+    const zoom = document.getElementById("zoom") as HTMLDialogElement | null;
+    const zoomImg = zoom?.querySelector("img");
+    document.querySelectorAll<HTMLAnchorElement>("a[data-zoom]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        if (!zoom || !zoomImg || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; // keep new-tab clicks
+        e.preventDefault();
+        zoomImg.src = a.href;
+        zoomImg.alt = a.querySelector("img")?.alt ?? "";
+        zoom.showModal();
+      });
+    });
+    zoom?.addEventListener("click", () => zoom.close());
 
     // Show the latest release on the Releases button, when there is one (quietly does nothing otherwise).
     const latest = document.getElementById("latest") as HTMLAnchorElement | null;

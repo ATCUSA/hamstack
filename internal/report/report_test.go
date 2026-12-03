@@ -80,3 +80,23 @@ func TestRedactAdjacentRepeats(t *testing.T) {
 		t.Errorf("an embedded word is not a callsign: %q", got)
 	}
 }
+
+// File names carry station ids, which are often callsigns; two stations must still get two files.
+func TestZipRedactsNames(t *testing.T) {
+	b, err := Zip([]File{{"config/pat/home-k1abc.txt", "a"}, {"config/pat/home-k0test.txt", "b"}},
+		Identity{Callsigns: []string{"K1ABC", "K0TEST"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range z.File {
+		names = append(names, f.Name)
+	}
+	if got, want := strings.Join(names, " "), "config/pat/home-N0CALL.txt config/pat/home-N0CALL-2.txt"; got != want {
+		t.Errorf("names = %q, want %q", got, want)
+	}
+}

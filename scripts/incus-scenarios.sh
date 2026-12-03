@@ -924,6 +924,72 @@ sc_simradio() {
   hamstack stop >/dev/null 2>&1
 }
 
+# HF modem pairs over the simulated radio (the loopback card, as simradio): for xara, Mercury and ardopcf in turn, b
+# listens, a connects and sends a line, b must receive it. xara and Mercury take VARA-style commands; ardopcf takes
+# ARDOP's (and its data frames carry a 2-byte length). VM only, like simradio.
+sc_hfpair() {
+  reset
+  sudo modprobe snd-aloop pcm_substreams=1 2>/dev/null
+  if ! grep -q Loopback /proc/asound/cards 2>/dev/null; then
+    echo "SKIP: HF modem pairs (no ALSA loopback card: a container cannot load snd-aloop; run it in the VM)"
+    return
+  fi
+  hamstack install hamlib mercury ardopcf xara --yes </dev/null >/tmp/hamstack-hfpair-install.log 2>&1
+  eq "hamlib, Mercury, ardopcf and xara install" "$?" 0
+  mkdir -p ~/.config/hamstack/profiles
+  echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}, "notes": "For tests: nothing is transmitted."}' >~/.config/hamstack/profiles/simradio.json
+  hamstack station add home --callsign K0TEST >/dev/null 2>&1
+  hamstack pat off >/dev/null 2>&1
+  hamstack rig add a --profile simradio --modem xara >/dev/null 2>&1
+  hamstack rig add b --profile simradio --modem xara >/dev/null 2>&1
+  hamstack rig set a audio plughw:CARD=Loopback,DEV=0 >/dev/null 2>&1
+  hamstack rig set b audio plughw:CARD=Loopback,DEV=1 >/dev/null 2>&1
+  cat >/tmp/hf-link.py <<'PY'
+# B listens, A connects, A sends a line on its data port, B must receive it. argv: vara|ardop A_CMD B_CMD SECONDS
+import socket, sys, time, select
+proto, a_cmd, b_cmd = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+def conn(p):
+    s = socket.create_connection(("127.0.0.1", p), timeout=5); s.setblocking(False); return s
+def send(s, line): s.sendall((line + "\r").encode())
+A, B = conn(a_cmd), conn(b_cmd)
+ad = bd = None
+if proto == "ardop":
+    ad, bd = conn(a_cmd + 1), conn(b_cmd + 1)
+    for s in (A, B): send(s, "INITIALIZE")
+    send(B, "MYCALL K0EOC"); send(B, "LISTEN TRUE"); send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "ARQCALL K0EOC 5")
+else:
+    send(B, "MYCALL K0EOC"); send(B, "LISTEN ON"); send(A, "MYCALL K0TEST"); time.sleep(1); send(A, "CONNECT K0TEST K0EOC")
+msg = b"hello over the simulated link"; log = {A: "", B: ""}; got = b""; sent = False
+deadline = time.time() + float(sys.argv[4])
+while time.time() < deadline:
+    r, _, _ = select.select([x for x in (A, B, ad, bd) if x], [], [], 1)
+    for s in r:
+        data = s.recv(4096)
+        if s is bd: got += data; continue
+        if s is ad: continue
+        for line in data.decode(errors="replace").replace("\n", "\r").split("\r"):
+            if line.strip(): print(f"{time.strftime('%H:%M:%S')} {'A' if s is A else 'B'}: {line.strip()}", flush=True); log[s] += line + "\n"
+    if not sent and "CONNECTED" in log[A] and (proto == "ardop" or "CONNECTED" in log[B]):
+        if proto == "ardop": ad.sendall(len(msg).to_bytes(2, "big") + msg)
+        else: ad, bd = conn(a_cmd + 1), conn(b_cmd + 1); ad.sendall(msg + b"\r\n")
+        sent = True
+    if msg in got:
+        print("B RECEIVED:", msg.decode()); send(A, "DISCONNECT"); time.sleep(3); sys.exit(0)
+print("NOT RECEIVED; B data so far:", got[:200]); sys.exit(1)
+PY
+  local m proto i
+  for m in xara mercury ardopcf; do
+    proto=vara; [ "$m" = ardopcf ] && proto=ardop
+    hamstack stop >/dev/null 2>&1
+    hamstack rig set a modem $m >/dev/null 2>&1; hamstack rig set b modem $m >/dev/null 2>&1
+    hamstack start >/tmp/hamstack-hfpair-start.log 2>&1
+    for i in $(seq 1 30); do ss -ltn | grep -q ':8300 ' && ss -ltn | grep -q ':8310 ' && break; sleep 1; done
+    eq "both rigs run $m on the loopback card" "$(systemctl --user is-active hamstack-$m@a hamstack-$m@b | sort -u)" active
+    expect_out "b receives what a sends, over a $m connection" "B RECEIVED: hello over the simulated link" timeout 280 python3 /tmp/hf-link.py $proto 8300 8310 240
+  done
+  hamstack stop >/dev/null 2>&1
+}
+
 # A Data2G pair with no sound card: each rig's Data2G reads the other's transmit audio through two named pipes
 # (Data2G's own --audio-io), on hamlib's dummy radio. B listens, A connects and sends a line, B must receive it: the
 # whole link (call, mode negotiation, data, acknowledgements) with nothing transmitted. No kernel module: it runs in

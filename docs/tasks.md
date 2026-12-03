@@ -127,7 +127,10 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - [x] Data2G to Data2G, through two named pipes instead of a sound card (Data2G's `--audio-io`; `rig set RIG audio
     pipe:IN,OUT`, Data2G rigs only): b listens, a connects and sends a line, b receives it. Scenario `data2gpair`:
     7/7 in the Pop!_OS VM, Debian and Fedora (no kernel module needed).
-  - [ ] ardopcf to ardopcf, Mercury to Mercury (the loopback card, as Direwolf), and Pat connecting through them.
+  - [x] xara to xara, Mercury to Mercury and ardopcf to ardopcf over the loopback card (2026-12-02): b listens, a
+    connects and sends a line, b receives it. Scenario `hfpair`, 7/7 in the Pop!_OS VM (xara at 175 bps, Mercury at
+    3703, ardopcf at 2000 Hz bandwidth). On the loopback card xara gets a 200 ms TX queue (its 40 ms default ran dry).
+  - [ ] Pat connecting through them (two Pats, or Pat and a modem in listen mode).
   - [ ] A "Simulated radio" profile and a dashboard way to set up the pair, for trying modems at home.
   - [ ] Noise and fading on the path, for tests closer to a real band.
 - [x] **Winlink must not block the rest of hamstack (owner, 2026-12-01; built the same day).** Winlink stays the

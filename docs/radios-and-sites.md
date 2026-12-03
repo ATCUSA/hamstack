@@ -268,8 +268,8 @@ hamstack rig set a audio plughw:CARD=Loopback,DEV=0   # a second rig on DEV=1 he
 
 Containers cannot load the module. On the loopback card hamstack gives xara a 200 ms TX queue instead of its 40 ms
 default, which ran dry about ten times a second in a VM. Tested in the Pop!_OS VM: Direwolf to Direwolf both ways
-(scenario `simradio`), and xara running on one end; xara, ardopcf and Mercury talking to each other this way is not
-tested yet.
+(scenario `simradio`), and xara to xara, Mercury to Mercury and ardopcf to ardopcf (scenario `hfpair`: one rig
+connects, sends a line, the other receives it). Pat through such a link is not tested yet.
 
 ### Mercury's screen: Mercury UI
 

@@ -459,14 +459,42 @@ func (s *Server) ListenAndServe() error {
 			lo := net.JoinHostPort("127.0.0.1", port)
 			if l, err := net.Listen("tcp", lo); err == nil {
 				s.opt.Logf("dashboard also on https://%s", lo)
-				go func() { _ = srv.ServeTLS(l, "", "") }()
+				go func() { _ = srv.ServeTLS(redirectPlainHTTP(l), "", "") }()
 			} else {
 				s.opt.Logf("dashboard: cannot also listen on %s: %v", lo, err)
 			}
 		}
+		if port == "443" {
+			s.redirectPort80(host)
+		}
 	}
-	s.opt.Logf("dashboard on https://%s", s.opt.Addr)
-	return srv.ListenAndServeTLS("", "")
+	l, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	s.opt.Logf("dashboard on https://%s (plain http:// on this port is sent to https://)", s.opt.Addr)
+	return srv.ServeTLS(redirectPlainHTTP(l), "", "")
+}
+
+// redirectPort80 sends plain http://HOST/ on to the dashboard, when the dashboard has the standard HTTPS port and
+// port 80 is free and open to this user (the kernel keeps ports under its unprivileged limit for root). Otherwise
+// it says why once and goes on: the dashboard does not depend on it.
+func (s *Server) redirectPort80(host string) {
+	hosts := []string{host}
+	if alsoLoopback(host) {
+		hosts = append(hosts, "127.0.0.1")
+	}
+	for _, h := range hosts {
+		addr := net.JoinHostPort(h, "80")
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			s.opt.Logf("dashboard: plain http://%s/ is not redirected: %v", h, err)
+			continue
+		}
+		srv := &http.Server{Handler: portRedirect("443"), ReadHeaderTimeout: 10 * time.Second, ErrorLog: s.serverErrorLog()}
+		go func() { _ = srv.Serve(l) }()
+		s.opt.Logf("dashboard: http://%s/ is sent to https://", h)
+	}
 }
 
 // serverErrorLog drops the TLS handshake noise from scanners and browsers that distrust the certificate; anything

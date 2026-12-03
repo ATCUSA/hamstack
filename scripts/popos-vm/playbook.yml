@@ -71,7 +71,7 @@
 
     - name: COSMIC and Pop's defaults
       ansible.builtin.apt:
-        name: [pop-desktop, cosmic-session, cosmic-greeter, pop-default-settings, xdg-desktop-portal-cosmic, cosmic-files, cosmic-term]
+        name: [pop-desktop, cosmic-session, cosmic-greeter, pop-default-settings, xdg-desktop-portal-cosmic, cosmic-files, cosmic-term, firefox]
         install_recommends: false
 
     - name: Log the test account in to COSMIC at boot

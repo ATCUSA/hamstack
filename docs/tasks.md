@@ -68,6 +68,12 @@ Recommendation: option 1 with JWM or IceWM (small, has a task list). Needs the c
 Open: window sizes (Wide Graph on the same screen vs bigger virtual display), closing windows, noVNC scaling.
 
 ## Planned
+- [ ] **http:// to https:// (owner, 2026-12-02).**
+  - [x] Plain HTTP on the dashboard's port and the page relays' ports gets a 308 redirect to the same address over
+    HTTPS (the first byte tells them apart: a TLS handshake starts with 0x16). Port 80 is redirected too when the
+    dashboard is on 443 and port 80 is free and open to user services; otherwise the log says why, once.
+  - [ ] Decide: lower the kernel's unprivileged-port limit to 80 (not 443), so http://HOST/ works too. It opens ports
+    80 to 442 to every local account (the dashboard already needs 443 and up).
 - [ ] **Logs and a support report (owner, 2026-12-02).**
   - [x] `hamstack report [--since] [--until] [--lines] [FILE]` and the dashboard's Settings, **Support** (admins): a
     form in the bug template's layout (what happened, expected, steps, comments) and a time range, giving one zip:

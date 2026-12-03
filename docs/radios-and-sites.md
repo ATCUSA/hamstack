@@ -183,7 +183,8 @@ there with the radio keyed. Only one program may transmit anyway.
 
 Limits:
 
-- It cannot share a card that a sound server (PipeWire, PulseAudio) has open at the same time.
+- It cannot share a card that a sound server (PipeWire, PulseAudio) has open at the same time. The level check
+  (`hamstack audio level RIG`) then records through PipeWire instead, so it reads after PipeWire's input volume.
 - Until hamstack arbitrates who may transmit, a rig still runs one modem at a time (`hamstack rig switch`).
 
 Tested on a Raspberry Pi with a Yaesu FT-DX10's built-in USB CODEC (stereo, 48 kHz):

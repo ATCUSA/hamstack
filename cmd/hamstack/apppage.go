@@ -306,8 +306,8 @@ func appSetupApply(r web.ManagementRequest) (any, error) {
 	if !ok || !apps.ValidName(r.ID) {
 		return nil, fmt.Errorf("no app %q", r.ID)
 	}
-	if a.Name == "wsjtx" || a.Name == "js8call" {
-		// A Qt program writes its settings back when it closes: changed under it, they would be put back.
+	if a.Name == "wsjtx" || a.Name == "js8call" || a.Name == "ragtime" {
+		// Such a program writes its settings back when it closes: changed under it, they would be put back.
 		if bin := a.Binary(); bin != "" && programRunning(bin) {
 			return nil, fmt.Errorf("close %s first: it saves its own settings when it closes, and would put the old ones back", a.Title)
 		}
@@ -401,6 +401,8 @@ func seedPath(a apps.App, home string) string {
 		return filepath.Join(home, ".config", "JS8Call.ini")
 	case "fldigi":
 		return filepath.Join(home, ".fldigi", "fldigi_def.xml")
+	case "ragtime":
+		return filepath.Join(home, ".Ragtime")
 	}
 	return ""
 }
@@ -434,6 +436,18 @@ func radioSetupPreview(cfg config.Config, a apps.App, home string) *web.AppSetup
 		if c.Kind == ledger.AppConfig && c.Path == path {
 			s.CanUndo = true
 		}
+	}
+	if a.Name == "ragtime" {
+		b, _ := os.ReadFile(path)
+		rig, edits := ragtimeEdits(string(b), cfg)
+		for _, e := range edits {
+			s.Changes = append(s.Changes, web.AppChange{Path: e.Section + "/" + e.Key, Old: e.Old, New: e.New, WasSet: e.Old != ""})
+		}
+		s.Title, s.Summary = "Recommended setup: its ports", "Nothing to change: there is no Data2G rig, or its ports are already right or were chosen by you."
+		if len(edits) > 0 {
+			s.Summary = fmt.Sprintf("Would point it at %s's Data2G modem and rig control. Close Ragtime before applying: it saves its own settings when it closes.", rigLabel(rig))
+		}
+		return s
 	}
 	rig, ok := seedRig(cfg)
 	if !ok {

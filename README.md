@@ -170,7 +170,11 @@ Ragtime (chat, file transfer and voice over Data2G, and over other KISS modems s
 suggested with Data2G. On x86-64 hamstack downloads its release AppImage (sha256-checked, needs glibc 2.39 or newer)
 and unpacks it once into its app folder with `unsquashfs` (squashfs-tools, installed if missing), never running the download, so it needs no FUSE; on other machines (a Raspberry Pi) it is built from
 source (`hamstack install ragtime`; upstream builds on Ubuntu 24.04 and Fedora 44, and the Arch dependencies are
-untested). Its releases are betas, which hamstack takes as the newest release.
+untested). Its releases are betas, which hamstack takes as the newest release. When Ragtime starts from its menu entry
+or the dashboard, hamstack points its modem and rig control ports at your first switched-on Data2G rig, but only ports
+that are unset or still Ragtime's defaults on this computer (the Apps page shows the change and can undo it). Seen on a
+Raspberry Pi: once the rig's modem ports were put in its settings file by hand, Ragtime connected to Data2G. hamstack
+writing them is only unit-tested, and nothing was sent over the air.
 
 A source build shows what it will install and where it downloads from first. Programs that cannot print their version without a display (the Qt
 applications) have it read from the package database, or from a record hamstack keeps for its own builds.
@@ -521,7 +525,7 @@ filled in: they cannot be worked out reliably, so pick them in the program once.
 
 Each program was started against a dummy rigctld and read its frequency and mode from these settings. Keying was
 not tried: look once at the PTT method (WSJT-X and JS8Call: Settings, Radio; fldigi: Configure, Rig control,
-Hamlib) before you transmit. `hamstack uninstall` takes the radio keys out again, only while they still hold what
+Hamlib) before you transmit. (Ragtime gets only its ports: see its paragraph under programs.) `hamstack uninstall` takes the radio keys out again, only while they still hold what
 hamstack wrote, and leaves the rest of the program's settings alone.
 
 ## Choosing a radio

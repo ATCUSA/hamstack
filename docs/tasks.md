@@ -33,6 +33,7 @@ Before tagging: the owner verifies the "Needs verifying" list below on the Pi; t
 Then: v2 starts as a new sibling project with hamgo staged locally (owner decision), following `docs/architecture/hamgo-and-integrations.md`.
 
 ## Needs verifying (built, never seen working)
+- [ ] (2026-12-02) Ragtime's ports from the Data2G rig: unit tests only. Try it with the real program (no settings file, and one still on the defaults, then Undo), and see how it shares Data2G's command port with Pat.
 - [x] 2026-12-01 Ragtime: a real install in the Debian container (the 0.4.0-beta AppImage downloaded, checked, unpacked once; `ragtime` links to its AppRun; no library missing; its version recorded). Still to try: a source build (arm64, Fedora, Arch).
 - [ ] (2026-12-01) The first run's two paths in a real terminal (unit tests and the `tui` scenario cover the offer and the choices).
 - [x] 2026-12-01 System install: the `system` scenario 20/20 and `relay` 30/30 on Debian, Fedora and Arch (with a GitHub token for the containers).

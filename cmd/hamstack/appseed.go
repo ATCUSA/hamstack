@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -75,17 +76,29 @@ func autoSetupApp(a apps.App, cfg config.Config) []string {
 // when it left everything alone.
 func seedRadioApp(a apps.App, cfg config.Config) (string, error) {
 	switch a.Name {
-	case "wsjtx", "js8call", "fldigi":
+	case "wsjtx", "js8call", "fldigi", "ragtime":
 	default:
-		return "", nil
-	}
-	rig, ok := seedRig(cfg)
-	if !ok {
 		return "", nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
+	}
+	if a.Name == "ragtime" { // its ports follow from the rig's settings, so no rig control has to be answering
+		rig, chg, err := seedRagtime(seedPath(a, home), cfg)
+		if err != nil || chg == nil {
+			return "", err
+		}
+		chg.For = a.Name
+		note := ragtimeNote(rig, chg.Edits)
+		if err := ledger.Add(home, *chg); err != nil {
+			note += fmt.Sprintf(" (could not record this for 'hamstack uninstall': %v)", err)
+		}
+		return note, nil
+	}
+	rig, ok := seedRig(cfg)
+	if !ok {
+		return "", nil
 	}
 	st, _ := cfg.ActiveStation()
 	var chg *ledger.Change
@@ -311,11 +324,12 @@ func revertAppConfig(c ledger.Change) (string, error) {
 			}
 			continue
 		}
-		if v, ok := iniGet(text, "Configuration", e.Key); ok && v == e.New {
+		section := cmp.Or(e.Section, "Configuration")
+		if v, ok := iniGet(text, section, e.Key); ok && v == e.New {
 			if e.Old == "" {
-				text = iniDel(text, "Configuration", e.Key)
+				text = iniDel(text, section, e.Key)
 			} else {
-				text = iniSet(text, "Configuration", [][2]string{{e.Key, e.Old}})
+				text = iniSet(text, section, [][2]string{{e.Key, e.Old}})
 			}
 			n++
 		}

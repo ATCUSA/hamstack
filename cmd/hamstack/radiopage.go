@@ -174,20 +174,49 @@ func (webBackend) RadioLevel(id string) (web.RadioLevel, error) {
 	if dev == "" {
 		return web.RadioLevel{}, fmt.Errorf("no sound card found for this radio")
 	}
-	device, env := dev, ""
-	if rig.SharedAudio {
-		if device, env, err = sharedAudio(rig, dev); err != nil {
-			return web.RadioLevel{}, err
+	l, err := measureCard(rig, dev)
+	if err != nil {
+		// A sound server that has the card (a modem or program listening through PipeWire) keeps ALSA out: ask it.
+		if node := pipeWireSource(cardOf(dev)); node != "" {
+			l, err = audio.MeasurePipeWire(node, 3)
 		}
-	} else if h := audio.Holders("hw:CARD=" + cardOf(dev) + ",DEV=0"); len(h) > 0 {
-		return web.RadioLevel{}, fmt.Errorf("the sound card is in use by %s: turn on shared listening (Sound, above) to measure while the modem runs", strings.Join(h, ", "))
 	}
-	l, err := audio.Measure(device, env, 3)
 	if err != nil {
 		return web.RadioLevel{}, err
 	}
 	advice := l.Advice(rxTarget)
 	return web.RadioLevel{RMS: l.RMS, Peak: l.Peak, Clipped: l.Clipped, Target: rxTarget, Advice: advice, Good: advice == "good for a data modem"}, nil
+}
+
+// measureCard measures the receive audio of a rig's card through ALSA.
+func measureCard(rig config.Rig, dev string) (audio.Level, error) {
+	device, env := dev, ""
+	if rig.SharedAudio {
+		var err error
+		if device, env, err = sharedAudio(rig, dev); err != nil {
+			return audio.Level{}, err
+		}
+	} else if h := audio.Holders("hw:CARD=" + cardOf(dev) + ",DEV=0"); len(h) > 0 {
+		return audio.Level{}, fmt.Errorf("the sound card is in use by %s: turn on shared listening (Sound, above) to measure while the modem runs", strings.Join(h, ", "))
+	}
+	return audio.Measure(device, env, 3)
+}
+
+// pipeWireSource is PipeWire's name for the input of the card with this ALSA id, "" when it offers none.
+func pipeWireSource(card string) string {
+	index, err := strconv.Atoi(audio.CardIndex(card))
+	if err != nil {
+		return ""
+	}
+	b, err := pipeWire.dump()
+	if err != nil {
+		return ""
+	}
+	pc, err := audio.PipeWireCard(b, index)
+	if err != nil {
+		return ""
+	}
+	return pc.SourceName
 }
 
 // radioSettings are a rig's switches for its page, from the same list Settings and the terminal interface use, and

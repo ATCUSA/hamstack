@@ -48,7 +48,9 @@ func networkRows(cfg config.Config, ls []netinfo.Listener) []netRow {
 			add("mercury@"+rig.ID, "HF modem: ARQ data", data, "")
 			add("mercury@"+rig.ID, "HF modem: broadcast", bcast, "")
 			if cfg.UI {
-				add("mercury@"+rig.ID, "HF modem: UI port (mercury-qt)", ui, "no password; not a web page")
+				add("mercury@"+rig.ID, "HF modem: UI port (mercury-ui, mercury-qt)", ui, "no password; not a web page")
+			} else { // listed either way, so that installing the firewall approves its port in advance
+				add("mercury@"+rig.ID, "HF modem: UI port for Mercury UI", ui, "only with Mercury UI installed; kept to this computer; no password")
 			}
 		case config.Xara:
 			command, data := config.XaraPorts(rig)

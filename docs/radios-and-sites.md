@@ -250,6 +250,19 @@ every network interface (checked with ardopcf 1.0.4.1.3 in an incus container). 
   login, refusing other sites. The connection closes when the login ends.
 
 Its port is the one after ardopcf's data port (ARQ port + 2, or + 6 on a rig that also has a VARA-style modem).
+
+### Mercury's screen: Mercury UI
+
+Mercury's UI port is a WebSocket for its own desktop program, not a web page. hamstack builds that program
+(`hamstack install mercury-ui`, or Updates, Programs; it needs Mercury and adds it) without the modem inside, and
+runs it in the browser like the other desktop programs: **Open Mercury UI** on the Radios page, or Apps. In it,
+Remote is preselected at 127.0.0.1 port 10000: press **Connect**. A second Mercury rig uses its own UI port
+(10000 plus the rig's number; the Services list says which).
+
+Mercury's UI port has no password, can make Mercury transmit, and listens on every interface. So, with Mercury UI
+installed, Mercury opens it only where hamstack's firewall helper is installed and has approved the port, applying
+the rule that keeps it to this computer each time Mercury starts; otherwise Mercury starts without it and its log
+says why. Tested in incus containers; not yet with a radio.
 The proxy is tested against a stand-in for ardopcf's page. The real page has been seen to start and serve its
 script; it has not been watched on a real radio.
 

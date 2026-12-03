@@ -241,7 +241,15 @@ func runMercury(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	}
 	audioDev, audioOut := modemAudio(rig, prof, snap)
 	ini := filepath.Join(rigDir, "mercury.ini")
-	if err := os.WriteFile(ini, []byte(units.MercuryConfigIO(cfg, rig, prof, st, audioDev, audioOut, stateDir())), 0o644); err != nil {
+	iniCfg := cfg
+	if !cfg.UI && mercuryUIInstalled() { // the UI port for Mercury UI in the dashboard, held to this computer
+		if err := mercuryUIGuard(cfg, rig); err != nil {
+			fmt.Fprintf(os.Stderr, "hamstack: rig %s: Mercury's UI port is not opened for Mercury UI: %v\n", rig.ID, err)
+		} else {
+			iniCfg.UI = true
+		}
+	}
+	if err := os.WriteFile(ini, []byte(units.MercuryConfigIO(iniCfg, rig, prof, st, audioDev, audioOut, stateDir())), 0o644); err != nil {
 		return err
 	}
 	// Type=simple counts a unit as started when it is spawned, and rigctld needs a moment to open its

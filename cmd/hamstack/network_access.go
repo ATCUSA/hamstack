@@ -19,6 +19,7 @@ import (
 	"github.com/ATCUSA/hamstack/internal/netinfo"
 	"github.com/ATCUSA/hamstack/internal/svc"
 	"github.com/ATCUSA/hamstack/internal/units"
+	"github.com/ATCUSA/hamstack/internal/versions"
 )
 
 const firewallHelper = "/usr/local/libexec/hamstack-network-access.py"
@@ -60,6 +61,9 @@ func accessTargets(c config.Config) []accessTarget {
 			id = row.Service + "/web"
 			native = true
 		}
+		if strings.HasPrefix(row.Service, "mercury@") && strings.Contains(row.What, "for Mercury UI") {
+			id = row.Service + "/ui" // this computer only: see firewallPolicy
+		}
 		if strings.HasPrefix(row.Service, "ardopcf@") && strings.Contains(row.What, "screen") {
 			id = row.Service + "/gui" // always this computer only: see firewallPolicy
 		}
@@ -96,6 +100,15 @@ func firewallPolicy(c config.Config) []firewallPort {
 			// turned on: a firewall installed before this port existed has not approved it, and must not start
 			// refusing every policy change because of a page that is not running.
 			if r, ok := c.RigByID(strings.TrimPrefix(t.Service, "ardopcf@")); ok && ardopScreenOn(*r) {
+				out = append(out, firewallPort{t.Port, config.AccessLocal})
+			}
+			continue
+		}
+		if strings.HasSuffix(t.ID, "/ui") {
+			// Mercury's UI port, opened for Mercury UI in the dashboard (no password, it can make Mercury transmit): held
+			// to this computer, and only while Mercury UI is installed and the helper has approved the port: a rig that
+			// became Mercury after the helper was installed must not make it refuse every policy change.
+			if mercuryUIInstalled() && firewallApproves(t.Port) {
 				out = append(out, firewallPort{t.Port, config.AccessLocal})
 			}
 			continue
@@ -385,7 +398,7 @@ func guidedNetworkAccess(a *asker) error {
 
 // firewallApproves reports whether the installed firewall helper may restrict port: it only accepts the ports
 // approved when it was installed (a new one needs the install plan again).
-func firewallApproves(port int) bool {
+var firewallApproves = func(port int) bool { // a variable for tests
 	b, err := os.ReadFile("/etc/hamstack-network-access/" + strconv.Itoa(os.Getuid()) + ".json")
 	if err != nil {
 		return false
@@ -447,4 +460,22 @@ func enforcedPorts(c config.Config) map[int]string {
 		out[p.Port] = p.Mode
 	}
 	return out
+}
+
+// mercuryUIInstalled says whether Mercury UI is installed: then Mercury opens its UI port for it, held to this
+// computer. A variable so a test need not install it.
+var mercuryUIInstalled = func() bool { _, err := versions.Which("mercury-ui"); return err == nil }
+
+// mercuryUIGuard says whether Mercury may open its UI port for Mercury UI now: only with the firewall holding the
+// port to this computer, the rule applied just before (Mercury has no way to listen on this computer only).
+var mercuryUIGuard = func(cfg config.Config, rig config.Rig) error {
+	_, _, _, port := config.MercuryPorts(rig)
+	switch {
+	case !firewallAvailable():
+		return fmt.Errorf("the firewall helper is not installed, and Mercury's UI port would be open to the whole network: install it (Settings, Network, or: hamstack plan firewall)")
+	case !firewallApproves(port):
+		return fmt.Errorf("the firewall helper does not cover port %d yet: install it again to approve it (Settings, Network, or: hamstack plan firewall)", port)
+	}
+	_, err := applyFirewall(cfg)
+	return err
 }

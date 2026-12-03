@@ -584,6 +584,7 @@ sc_modemswitch() {
   rm -rf "$HOME/.local/share/hamstack/apps/xara" "$HOME/.local/bin/xara" "$HOME/.local/bin/xara-monitor" # a real build left by hand
   expect_out "install xara plans a cargo build" "cargo build --release --locked -p xara \(" hamstack install xara --dry-run
   expect_out "with --registered, the registered feature" "cargo build --release --locked -p xara --features registered" hamstack install xara --registered --dry-run
+  expect_out "install mercury-ui plans a Go build of Mercury's own program" "Compile mercury-ui: go build -trimpath" hamstack install mercury-ui --dry-run --force
   fails "a dry run does not save the registered choice" grep -q xara_registered_build "$HOME/.config/hamstack/config.json"
   expect_out "install --list says xara is built from source" "xara .*built from source" hamstack install --list
   check "xara can be added before it is installed" hamstack rig set dummy alt xara

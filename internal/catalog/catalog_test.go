@@ -92,7 +92,7 @@ func TestEveryPackageCanBeInstalledSomehow(t *testing.T) {
 					t.Errorf("%s: the source recipe has neither build dependencies nor a reason it cannot build on %s", p.Name, fam)
 				}
 			}
-			if p.Source.Build != "autotools" && p.Source.Build != "cmake" && p.Source.Build != "make" && p.Source.Build != "cargo" {
+			if p.Source.Build != "autotools" && p.Source.Build != "cmake" && p.Source.Build != "make" && p.Source.Build != "cargo" && p.Source.Build != "go" {
 				t.Errorf("%s: unknown build kind %q", p.Name, p.Source.Build)
 			}
 		}

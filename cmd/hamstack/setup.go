@@ -275,7 +275,7 @@ func runSetup(a *asker, o setupOpts) error {
 			}
 		}
 		names, _ = catalog.Closure(names) // what the chosen programs require (flmsg needs fldigi)
-		steps, notice, err := buildInstallStepsSrc(names, false, nil)
+		steps, notice, err := buildInstallStepsSrc(names, false, offerFresher(a, names, o.yes))
 		if err != nil {
 			return err
 		}

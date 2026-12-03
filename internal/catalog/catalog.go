@@ -61,11 +61,11 @@ type CopyFile struct {
 type Source struct {
 	URL       string              // {version} and {tag} are replaced
 	Tag       string              // the tag, with {version}: "v{version}"
-	Build     string              // "autotools", "cmake", "make" or "cargo" (Args: cargo build arguments; Copy: from target/release)
+	Build     string              // "autotools", "cmake", "make", "cargo" (Args: cargo build arguments; Copy: from target/release) or "go" (CMakeDir: the module's folder; Copy: the program, named after the package)
 	Bootstrap bool                // run autoreconf first (a repository archive has no configure script)
 	Args      []string            // extra configure or cmake arguments
 	Deps      map[string][]string // build dependencies by distribution family
-	CMakeDir  string              // subfolder of the source that holds CMakeLists.txt ("" for the top)
+	CMakeDir  string              // subfolder of the source that holds CMakeLists.txt, or the Go module ("" for the top)
 	Notes     string              // shown with the source-build disclaimer
 	// Find locates the source archive by listing a SourceForge folder, for projects whose file names carry more than
 	// the version (a build date). Dir and File may contain {version}; File's match is the file to fetch.
@@ -198,7 +198,25 @@ var All = []Package{
 		Name: "mercury", Desc: "HF modem: Pat drives it like VARA, but on the air it only connects to other Mercury stations", Category: "modem", Binary: "mercury",
 		Args: []string{"-V"}, Version: ver(`Version\s+(\d+\.\d+(?:\.\d+)?)`),
 		Repo: "Rhizomatica/mercury", TagPrefix: "v",
-		Requires: []string{"hamlib"}, Suggests: []string{"pat"},
+		Requires: []string{"hamlib"}, Suggests: []string{"pat", "mercury-ui"},
+	},
+	{
+		// Mercury's own desktop program, built without the modem inside (no mercury_embedded tag): it starts in its
+		// Remote mode and drives the station's Mercury through Mercury's UI port, shown through the dashboard.
+		Name: "mercury-ui", Desc: "Mercury UI: Mercury's own screen (waterfall, link, levels) for the Mercury hamstack runs, in the browser", Category: "modem", Binary: "mercury-ui",
+		NoVersionFlag: true, Version: ver(`(\d+\.\d+\.\d+)`), Repo: "Rhizomatica/mercury", TagPrefix: "v",
+		Requires: []string{"mercury"},
+		Source: &Source{
+			URL: "https://github.com/Rhizomatica/mercury/archive/refs/tags/{tag}.tar.gz", Tag: "v{version}", Build: "go",
+			CMakeDir: "gui_interface/fyne-ui",
+			Deps: map[string][]string{
+				"debian": {"golang-go", "gcc", "pkg-config", "libgl1-mesa-dev", "xorg-dev", "libxkbcommon-dev", "libwayland-dev"},
+				"fedora": {"golang", "gcc", "pkgconf-pkg-config", "mesa-libGL-devel", "libXcursor-devel", "libXrandr-devel", "libXinerama-devel", "libXi-devel", "libXxf86vm-devel", "libxkbcommon-devel", "wayland-devel"},
+				"arch":   {"go", "gcc", "pkgconf", "mesa", "libxcursor", "libxrandr", "libxinerama", "libxi", "libxxf86vm", "libxkbcommon", "wayland"},
+			},
+			Copy:  []CopyFile{{From: "mercury-ui", To: "bin/"}},
+			Notes: "Mercury UI needs Go 1.26.9: an older distribution Go downloads that release itself (GOTOOLCHAIN=auto). Built without the modem inside: it shows the Mercury hamstack runs.",
+		},
 	},
 	{
 		Name: "data2g", Desc: "Data2G: fast HF data modem; Pat drives it like VARA, but both ends need Data2G", Category: "modem", Binary: "data2g",

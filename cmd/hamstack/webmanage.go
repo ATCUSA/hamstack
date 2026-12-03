@@ -568,6 +568,9 @@ func webInstall(r web.ManagementRequest) (any, error) {
 		return nil, err
 	}
 	var buf bytes.Buffer
+	if r.Action == "program.plan" && !force && len(requested) == 1 {
+		buf.WriteString(freshNote(requested[0])) // the distribution's version and upstream's, side by side
+	}
 	// Package managers may need elevation. Never let sudo block an HTTP request
 	// waiting for a password on a terminal: the plan and error remain reviewable.
 	for i := range steps {

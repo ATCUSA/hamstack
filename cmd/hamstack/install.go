@@ -142,6 +142,10 @@ func cmdInstall(args []string) error {
 			}
 			src[n] = true
 		}
+	} else if !*yes && isTerminal() && stdinIsTerminal() { // fresh or stale (a dry run asks too: it changes the plan shown): the newer release built from source, when the distribution's is older
+		for n := range offerFresher(&asker{in: bufio.NewReader(os.Stdin), out: os.Stdout}, requested, false) {
+			src[n] = true
+		}
 	}
 	steps, notice, err := buildInstallStepsSrc(pos, *force, src)
 	if err != nil {

@@ -88,9 +88,10 @@ func radioModems(cfg config.Config, rig config.Rig) []web.RadioModem {
 		}
 		switch k {
 		case config.Mercury:
-			if cfg.UI {
-				_, _, _, ui := config.MercuryPorts(rig)
-				m.Link, m.LinkLabel = ":"+strconv.Itoa(ui), "Open web UI"
+			if mercuryUIInstalled() { // Mercury's UI port is not a web page: its own program, in the browser
+				m.Link, m.LinkLabel = "/apps/mercury-ui", "Open Mercury UI"
+			} else { // recommended with Mercury: its waterfall and link state
+				m.Link, m.LinkLabel = "/updates#Programs", "Install Mercury UI (its screen)"
 			}
 		case config.Data2G:
 			if cfg.Data2GPageOn() {

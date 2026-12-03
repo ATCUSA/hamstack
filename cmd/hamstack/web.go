@@ -610,10 +610,16 @@ func (webBackend) State() web.State {
 				}
 			}
 		case config.Mercury:
-			// Mercury's UI port is a WebSocket for the mercury-qt program, not a page a browser can show: no Open link.
-			if r, ok := cfg.RigByIDValue(s.Rig); ok && cfg.UI {
+			// Mercury's UI port is a WebSocket for its own program, not a page a browser can show: Mercury UI, in the
+			// browser, is what opens it.
+			switch r, ok := cfg.RigByIDValue(s.Rig); {
+			case mercuryUIInstalled() && ok:
 				_, _, _, ui := config.MercuryPorts(r)
-				row.Note = fmt.Sprintf("UI port %d for mercury-qt (not a web page)", ui)
+				row.Note = fmt.Sprintf("its screen: Mercury UI on the Apps page; press Connect (Remote, 127.0.0.1 port %d)", ui)
+			case mercuryUIInstalled():
+				row.Note = "its screen: Mercury UI, on the Apps page"
+			default:
+				row.Note = "its screen: install Mercury UI (Updates, Programs, or: hamstack install mercury-ui)"
 			}
 		case config.Ardopcf:
 			// ardopcf has a web page of its own (spectrum, waterfall, levels), shown through the dashboard: say where.

@@ -33,7 +33,8 @@ var All = []App{
 	{"flrig", "FLRig", "flrig", false},
 	{"console", "Hamstack console", "xterm", false},
 	// Added after the others: a program's display and port follow its place here, so the earlier ones keep theirs.
-	{"ragtime", "Ragtime", "ragtime", false}, // talks to data2g-host over the network, not to the sound card
+	{"ragtime", "Ragtime", "ragtime", false},          // talks to data2g-host over the network, not to the sound card
+	{"mercury-ui", "Mercury UI", "mercury-ui", false}, // drives the station's Mercury over its UI port, not the radio
 }
 
 // FirstDisplay is the X display number of the first program; each gets its own, and its VNC port is

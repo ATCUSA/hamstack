@@ -79,8 +79,24 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
     incus; the dialog itself not yet clicked through in a browser): radio, then what you want to do (FT8 and weak signal, JS8, fldigi modes, Winlink,
     packet and APRS, rig control for other programs), then programs; Winlink asks which modem, listed neutrally,
     none preselected. In the terminal and the dashboard alike.
-  - [ ] Fresh or stale: when a program is chosen, the distribution's version, upstream's and "build from source" side
-    by side, the fresher suggested when the distribution's is old.
+  - [x] Fresh or stale (2026-12-02): when a program not yet installed is chosen and the distribution's package is
+    older than upstream's release, `hamstack install` and setup's Programs step ask which (the source build is the
+    suggestion; Enter takes it; unattended keeps the package); the dashboard's install plan starts with a "Versions:"
+    line (distribution, upstream, built from source) and points to Build from source when the package is older.
+    hamlib and Direwolf keep setup's own offer. Fedora's version comes from `dnf repoquery`. Tested: the terminal on
+    Fedora in incus (xastir 2.2.0 against 2.2.4), the dashboard plan through the API on Debian (WSJT-X 2.7.0 against
+    3.0.1); unit test for the choice.
+- [x] **Mercury UI in the dashboard (owner, 2026-12-02).** Mercury's UI port is not a web page, so its screen is
+  Mercury's own desktop program (`gui_interface/fyne-ui` in Rhizomatica/mercury), built without the modem inside, as
+  a browser app (`hamstack-vnc@mercury-ui`, Open on the overview while it runs). `hamstack install mercury-ui`
+  needs Mercury (added to the plan, and said); Mercury suggests it. It builds with Go (a new `go` build kind;
+  GOTOOLCHAIN=auto fetches the Go release it asks for when the distribution's is older). With it installed, Mercury
+  opens its UI port when it starts, only while the firewall helper holds that port to this computer (the same rule
+  as ardopcf's screen; the port is left out of the firewall policy until the helper has approved it). In Mercury UI,
+  Remote mode is preselected at 127.0.0.1 port 10000 (the first rig's); press Connect. Tested in incus: built on
+  Debian, Fedora and Arch, Mercury's UI port opened and held to this computer by the firewall, the program running on
+  its VNC display, Mercury's WebSocket answering on /websocket. Not yet: the Connect click and its screen with a
+  real radio.
 - [ ] **http:// to https:// (owner, 2026-12-02).**
   - [x] Plain HTTP on the dashboard's port and the page relays' ports gets a 308 redirect to the same address over
     HTTPS (the first byte tells them apart: a TLS handshake starts with 0x16). Port 80 is redirected too when the

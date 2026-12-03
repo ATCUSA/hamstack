@@ -96,6 +96,10 @@ func distroCandidate(fam distro.Family, name string) string {
 				v = versions.UpstreamVersion(m[1])
 			}
 		}
+	case distro.Fedora:
+		if out, err := exec.CommandContext(ctx, "dnf", "-q", "repoquery", "--latest-limit=1", "--qf", "%{version}\n", name).Output(); err == nil {
+			v = versions.UpstreamVersion(strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0]))
+		}
 	case distro.Arch:
 		if out, err := exec.CommandContext(ctx, "pacman", "-Si", name).Output(); err == nil {
 			for _, l := range strings.Split(string(out), "\n") {

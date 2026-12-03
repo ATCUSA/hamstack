@@ -36,6 +36,11 @@ func xaraArgv(rig config.Rig, callsign, in, out string) []string {
 		"--radio", "--ptt", "rigctld:127.0.0.1:"+strconv.Itoa(rig.RigPort),
 		"--addr", "127.0.0.1", "--port", strconv.Itoa(command),
 		"--kiss-port", "off")
+	if strings.Contains(out, "CARD=Loopback") {
+		// The kernel's loopback card (a simulated radio): at xara's 40 ms default its playback ran dry about ten
+		// times a second in the Pop!_OS VM; 200 ms gave none. A real sound card keeps xara's default.
+		argv = append(argv, "--tx-buffer-ms", "200")
+	}
 	if rig.XaraScreenOn() {
 		// localhost (xara's default address) and view-only (no --ui-control): the dashboard shows it behind its login.
 		argv = append(argv, "--ui-port", strconv.Itoa(config.XaraGUIPort(rig)))
@@ -72,7 +77,7 @@ func runXara(cfg config.Config, rig config.Rig, prof profile.Profile) error {
 	if in == "" && prof.Audio.Null {
 		// ALSA's null device would do, but it has no clock: the modem reads silence as fast as it can (xara used a
 		// whole processor in the Pop!_OS VM). Exit as a missing radio, so systemd does not restart it in a loop.
-		fmt.Fprintf(os.Stderr, "hamstack: rig %s is the \"No radio\" profile, which has no sound card, and xara needs one: choose the radio (hamstack rig set %s profile ID), or test with the kernel's loopback card (hamstack rig set %s audio plughw:CARD=Loopback,DEV=0)\n", rig.ID, rig.ID, rig.ID)
+		fmt.Fprintf(os.Stderr, "hamstack: rig %s is the \"No radio\" profile, which has no sound card, and xara needs one: choose the radio (hamstack rig set %s profile ID), or, to test, a profile with a sound card on the kernel's loopback card (docs/radios-and-sites.md, A simulated radio)\n", rig.ID, rig.ID)
 		os.Exit(exitRadioMissing)
 	}
 	if in == "" {

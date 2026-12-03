@@ -251,6 +251,26 @@ every network interface (checked with ardopcf 1.0.4.1.3 in an incus container). 
 
 Its port is the one after ardopcf's data port (ARQ port + 2, or + 6 on a rig that also has a VARA-style modem).
 
+### A simulated radio
+
+To try modems without a radio, use hamlib's dummy rig (it answers frequency, mode and PTT, and transmits nothing)
+with the kernel's ALSA loopback card, whose two ends are wired together. The "No radio" profile has no sound card at
+all, so the sound-card modems (xara, ardopcf) stop at once on it and say so. On a computer (or VM) where you may
+load kernel modules:
+
+```sh
+sudo modprobe snd-aloop pcm_substreams=1     # one substream per end, so each end has exactly one partner
+mkdir -p ~/.config/hamstack/profiles
+echo '{"id": "simradio", "name": "Simulated radio", "rig": {"model": 1}, "audio": {}}' > ~/.config/hamstack/profiles/simradio.json
+hamstack rig set a profile simradio
+hamstack rig set a audio plughw:CARD=Loopback,DEV=0   # a second rig on DEV=1 hears it
+```
+
+Containers cannot load the module. On the loopback card hamstack gives xara a 200 ms TX queue instead of its 40 ms
+default, which ran dry about ten times a second in a VM. Tested in the Pop!_OS VM: Direwolf to Direwolf both ways
+(scenario `simradio`), and xara running on one end; xara, ardopcf and Mercury talking to each other this way is not
+tested yet.
+
 ### Mercury's screen: Mercury UI
 
 Mercury's UI port is a WebSocket for its own desktop program, not a web page. hamstack builds that program

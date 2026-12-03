@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
+	"time"
+
+	"golang.org/x/net/html"
 )
 
 // Pat serves its form windows with "Content-Security-Policy: sandbox", so that a form's scripts (some arrive over the
@@ -18,20 +22,61 @@ import (
 // login and does two things only: its value in the form's address lets the form be submitted, and as a cookie it
 // lets the form's stylesheets and scripts be read.
 
+var errFormTooBig = errors.New("this message's form is too large to pass through the dashboard (over 16 MB): reply with an ordinary message instead")
+
 const (
+	formReplyLimit = 16 << 20
+	// Pat opens a reply window first and sets the compose window's forminstance half a second later.
+	formFollows = 5 * time.Second
+
 	formCookie    = "hamstack_form"
 	formParam     = "hsform"
 	maxFormPasses = 64 // each compose window needs one; the oldest goes first
 )
 
 type formPass struct {
-	login    string // hash of the login cookie; the pass ends with that login
-	page     string
-	instance string // Pat's forminstance: which compose window the submit belongs to
+	login    string    // hash of the login cookie; the pass ends with that login
+	page     string    // formPage: the page and its station
+	instance string    // Pat's forminstance: which compose window the submit belongs to
+	follows  time.Time // a reply form's pass takes the forminstance of the compose window's polls until then
 	used     uint64
 }
 
 type formPassKey struct{} // on a request whose answer needs the pass written into its form's address
+
+// formPage is what a pass is for: another station's Pat answers on the same page and port.
+func formPage(p ModemPage) string {
+	for _, q := range p.Profiles {
+		if strings.HasPrefix(q, "station:") {
+			return p.Name + " " + q
+		}
+	}
+	return p.Name
+}
+
+// followForm gives the reply forms just opened the forminstance that Pat's compose window is now asking after.
+func (s *Server) followForm(r *http.Request, p ModemPage) {
+	if r.Method != http.MethodGet || r.URL.Path != "/api/form" {
+		return
+	}
+	login, err := r.Cookie(cookieName)
+	if err != nil {
+		return
+	}
+	c, err := r.Cookie("forminstance")
+	if err != nil {
+		return
+	}
+	key, page := hashToken(login.Value), formPage(p)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, pass := range s.formPasses {
+		if pass.login == key && pass.page == page && time.Now().Before(pass.follows) {
+			pass.instance = c.Value
+			s.formPasses[k] = pass
+		}
+	}
+}
 
 // opensForm is a logged-in request whose answer is a sandboxed window that may hold a form.
 func opensForm(r *http.Request) bool {
@@ -41,8 +86,8 @@ func opensForm(r *http.Request) bool {
 	if r.URL.Path == "/api/forms" {
 		return r.URL.Query().Get("template") != ""
 	}
-	html, _ := strconv.ParseBool(r.URL.Query().Get("rendertohtml"))
-	return html && strings.HasPrefix(r.URL.Path, "/api/mailbox/")
+	render, _ := strconv.ParseBool(r.URL.Query().Get("rendertohtml"))
+	return render && strings.HasPrefix(r.URL.Path, "/api/mailbox/")
 }
 
 // giveFormPass makes (or renews) the pass for a form being opened. It answers the request itself, with a redirect
@@ -52,14 +97,18 @@ func (s *Server) giveFormPass(w http.ResponseWriter, r *http.Request, p ModemPag
 	if err != nil {
 		return r, false
 	}
-	pass := formPass{login: hashToken(login.Value), page: p.Name}
+	pass := formPass{login: hashToken(login.Value), page: formPage(p)}
 	if c, err := r.Cookie("forminstance"); err == nil {
 		pass.instance = c.Value
+	}
+	reply := r.URL.Path != "/api/forms"
+	if reply {
+		pass.follows = time.Now().Add(formFollows)
 	}
 	q := r.URL.Query()
 	tok := s.keepFormPass(q.Get(formParam), pass)
 	http.SetCookie(w, &http.Cookie{Name: formCookie, Value: tok, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteNoneMode})
-	if r.URL.Path != "/api/forms" { // a message's reply form: Pat writes its address, so it is edited in the answer
+	if reply { // a message's reply form: Pat writes its address, so it is edited in the answer
 		return r.WithContext(context.WithValue(r.Context(), formPassKey{}, tok)), false
 	}
 	if q.Get(formParam) == tok {
@@ -72,7 +121,7 @@ func (s *Server) giveFormPass(w http.ResponseWriter, r *http.Request, p ModemPag
 }
 
 // keepFormPass stores pass and returns its value: asked (the one in the address) if it is this login's, else the one
-// this compose window already has, else a new one.
+// this compose window already has, else a new one. A pass keeps the compose window it was made for.
 func (s *Server) keepFormPass(asked string, pass formPass) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -81,12 +130,12 @@ func (s *Server) keepFormPass(asked string, pass formPass) string {
 	}
 	tok := ""
 	if old, ok := s.formPasses[asked]; ok && old.login == pass.login && old.page == pass.page {
-		tok = asked
+		tok, pass.instance = asked, old.instance
 	}
 	for k, old := range s.formPasses {
 		if _, live := s.sessions[old.login]; !live {
 			delete(s.formPasses, k)
-		} else if tok == "" && old.login == pass.login && old.page == pass.page && old.instance == pass.instance {
+		} else if tok == "" && pass.follows.IsZero() && old.follows.IsZero() && old.login == pass.login && old.page == pass.page && old.instance == pass.instance {
 			tok = k
 		}
 	}
@@ -126,7 +175,7 @@ func (s *Server) formRequest(r *http.Request, p ModemPage) (*http.Request, bool)
 	s.mu.Lock()
 	pass, ok := s.formPasses[tok]
 	s.mu.Unlock()
-	if !ok || pass.page != p.Name || !s.sessionAlive(pass.login, false) || s.pageAllowed(s.accountByLogin(pass.login), r, needMail, rule{}, p.Profiles) != nil {
+	if !ok || pass.page != formPage(p) || !s.sessionAlive(pass.login, false) || s.pageAllowed(s.accountByLogin(pass.login), r, needMail, rule{}, p.Profiles) != nil {
 		return nil, false
 	}
 	as := r.Clone(r.Context())
@@ -143,14 +192,46 @@ func addFormPass(res *http.Response) error {
 	if !ok || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
 		return nil
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	b, err := io.ReadAll(io.LimitReader(res.Body, formReplyLimit+1))
 	res.Body.Close()
 	if err != nil {
 		return err
 	}
-	b = bytes.ReplaceAll(b, []byte("/api/form?"), []byte("/api/form?"+formParam+"="+tok+"&"))
+	if len(b) > formReplyLimit {
+		return errFormTooBig
+	}
+	b = writeFormPass(b, tok)
 	res.Body = io.NopCloser(bytes.NewReader(b))
 	res.ContentLength = int64(len(b))
 	res.Header.Set("Content-Length", strconv.Itoa(len(b)))
 	return nil
+}
+
+// writeFormPass adds the pass to the action of the forms that post to Pat, and changes nothing else: the message's
+// own text is in the page too, and could name an address on another site.
+func writeFormPass(page []byte, tok string) []byte {
+	var out bytes.Buffer
+	z := html.NewTokenizer(bytes.NewReader(page))
+	for {
+		tt := z.Next()
+		raw := bytes.Clone(z.Raw())
+		if tt == html.ErrorToken {
+			out.Write(raw)
+			return out.Bytes()
+		}
+		if tt == html.StartTagToken || tt == html.SelfClosingTagToken {
+			if t := z.Token(); t.Data == "form" {
+				changed := false
+				for i, a := range t.Attr {
+					if q, ok := strings.CutPrefix(a.Val, "/api/form?"); ok && a.Key == "action" {
+						t.Attr[i].Val, changed = "/api/form?"+formParam+"="+tok+"&"+q, true
+					}
+				}
+				if changed {
+					raw = []byte(t.String())
+				}
+			}
+		}
+		out.Write(raw)
+	}
 }

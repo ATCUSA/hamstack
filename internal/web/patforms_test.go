@@ -18,7 +18,8 @@ func TestPatFormWindowSubmitsWithoutTheLoginCookie(t *testing.T) {
 	pat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/mailbox/") {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			fmt.Fprint(w, `<form action="/api/form?in-reply-to=x&template=y">`)
+			fmt.Fprint(w, `<img src='https://example.com/?action="/api/form?'><a href="/api/form?x">a</a>`+
+				`<form method="post" action="/api/form?in-reply-to=x&amp;template=y"><p>/api/form?</p></form>`+r.Header.Get("Range"))
 			return
 		}
 		fmt.Fprintf(w, "PAT %s %s [%s]", r.Method, r.URL.Path, r.Header.Get("Cookie"))
@@ -97,10 +98,38 @@ func TestPatFormWindowSubmitsWithoutTheLoginCookie(t *testing.T) {
 			t.Errorf("pass on %s %s: %d", c[0], c[1], res.StatusCode)
 		}
 	}
-	// A reply form inside a received message: Pat builds its address itself, so the relay adds the pass to it.
-	res, body = do("GET", "/api/mailbox/in/MID/f.xml?rendertohtml=true", login, instance)
-	if res.StatusCode != 200 || !strings.Contains(body, `action="/api/form?`+formParam+`=`) {
-		t.Errorf("reply form: %d %s", res.StatusCode, body)
+	// A reply form inside a received message: Pat builds its address itself, so the relay adds the pass to it. The
+	// compose window's forminstance is set only after the form's window opens.
+	req := httptest.NewRequest("GET", "https://127.0.0.1:9080/api/mailbox/in/MID/f.xml?rendertohtml=true", nil)
+	req.AddCookie(login)
+	req.Header.Set("Range", "bytes=0-10")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	replyPass, body := rec.Result().Cookies()[0].Value, rec.Body.String()
+	want := `<img src='https://example.com/?action="/api/form?'><a href="/api/form?x">a</a>` +
+		`<form method="post" action="/api/form?` + formParam + "=" + replyPass + `&amp;in-reply-to=x&amp;template=y"><p>/api/form?</p></form>`
+	if rec.Code != 200 || body != want {
+		t.Errorf("reply form: only Pat's own submit gets the pass, from a whole answer:\n%d %s", rec.Code, body)
+	}
+	do("GET", "/api/form", login, &http.Cookie{Name: "forminstance", Value: "77"})
+	reply := "/api/form?" + formParam + "=" + replyPass + "&in-reply-to=x&template=y"
+	if res, body := do("POST", reply); res.StatusCode != 200 || body != "PAT POST /api/form [forminstance=77]" {
+		t.Errorf("reply submit: %d %s", res.StatusCode, body)
+	}
+	// A later compose window changes the cookie: a form already open keeps its own.
+	do("GET", to.RequestURI(), login, &http.Cookie{Name: "forminstance", Value: "88"})
+	if _, body := do("POST", submit); body != "PAT POST /api/form [forminstance=42]" {
+		t.Errorf("a form keeps its compose window: %s", body)
+	}
+	// Another station's Pat answers on the same page.
+	other := s.pageRelay(ModemPage{Name: "pat", Target: pat.Listener.Addr().(*net.TCPAddr).Port, Profiles: []string{"station:k1abc"}, Pat: true}, "443")
+	rec = httptest.NewRecorder()
+	other.ServeHTTP(rec, httptest.NewRequest("POST", "https://127.0.0.1:9080"+submit, nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("another station's page: %d", rec.Code)
+	}
+	if got := writeFormPass([]byte(strings.Repeat("x", 10)+"<p"), "T"); string(got) != strings.Repeat("x", 10)+"<p" {
+		t.Errorf("an unfinished tag is kept: %q", got)
 	}
 	s.mu.Lock()
 	delete(s.sessions, hashToken("tok"))

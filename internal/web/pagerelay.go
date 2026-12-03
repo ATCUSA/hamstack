@@ -87,11 +87,17 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 				pr.Out.Header.Del("Cookie")
 			}
 			if _, ok := pr.In.Context().Value(formPassKey{}).(string); ok {
-				pr.Out.Header.Del("Accept-Encoding") // the answer is edited
+				for _, h := range []string{"Accept-Encoding", "Range", "If-Range"} { // the answer is edited: all of it, as text
+					pr.Out.Header.Del(h)
+				}
 			}
 		},
 		ModifyResponse: addFormPass,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, errFormTooBig) {
+				http.Error(w, p.Title+": "+err.Error(), http.StatusBadGateway)
+				return
+			}
 			http.Error(w, p.Title+"'s page is not answering: is the modem running?", http.StatusBadGateway)
 		},
 	}
@@ -188,6 +194,9 @@ func (s *Server) pageRelay(p ModemPage, dashPort string) http.Handler {
 			}
 			s.relayWS(w, r.WithContext(context.WithValue(r.Context(), stillKey{}, still)), p.Target, p.Title, r.URL.RequestURI(), withoutOwnCookies(r.Header.Get("Cookie")))
 			return
+		}
+		if p.Pat {
+			s.followForm(r, p)
 		}
 		if p.Pat && opensForm(r) {
 			var done bool

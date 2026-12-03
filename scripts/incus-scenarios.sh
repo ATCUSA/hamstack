@@ -107,7 +107,17 @@ sc_setup() {
   hamstack config set ui on >/dev/null 2>&1; hamstack network access mercury@dummy/8300 all >/dev/null 2>&1
   expect_out "the full reset lists what it changes and keeps a copy" "config.json.before-reset-" hamstack config reset --yes
   expect_out "after it, every setting is at its default" "Every setting is at its default" hamstack config changed
-  check "and the services still run" active rigctld@dummy
+  check "and the services still run" active rigctld@dummy  # By activity: the radio, then what to do; Winlink's modem is named, none is assumed.
+  reset
+  expect_out "Winlink with a radio needs a modem choice" "choose how it reaches Winlink" hamstack setup --radio dummy --activities winlink --callsign K0TEST --yes --skip-groups --skip-install
+  hamstack setup --radio dummy --activities ft8,winlink --winlink-modem ardopcf --callsign K0TEST --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-acts.log 2>&1
+  eq "setup by activity exits 0" "$?" 0
+  expect_out "the radio gets the chosen modem" "dummy .*ardopcf" hamstack rigs
+  expect_out "and Pat runs" "^pat +active" hamstack status
+  reset
+  hamstack setup --no-radio --activities winlink --callsign K0TEST --yes --skip-groups --skip-install </dev/null >/tmp/hamstack-acts2.log 2>&1
+  eq "no radio: Winlink over the internet" "$?" 0
+  expect_out "no rig is set up" "No rigs|no rigs" hamstack rigs
 }
 
 sc_multirig() {
@@ -354,7 +364,7 @@ sc_tui() {
   snd 4; snd a; snd K 0 T E S T; snd Enter; snd Enter; sleep 2
   expect_out "a station was added from inside the interface" "K0TEST" hamstack stations
   snd 1; snd U; sleep 3; snd S; sleep 6
-  for s in rigctld@dummy mercury@dummy pat; do check "$s was started from inside the interface" active "$s"; done
+  for s in rigctld@dummy mercury@dummy pat; do wait_active "$s" 20 || true; check "$s was started from inside the interface" active "$s"; done
   snd 3; snd a; snd h o m e; snd Enter; sleep 2          # typing a word that is also a key name must still be text
   expect_out "a site named like a key (home) was saved" '"id": "home"' cat ~/.config/hamstack/config.json
   snd 6; sleep 5
@@ -683,9 +693,9 @@ sc_apps() {
     expect_out "a source build is planned for the newest release" "Download flamp .* source" hamstack install flamp --from-source --dry-run
     expect_out "with the disclaimer" "installs compilers and development libraries" hamstack install flamp --from-source --dry-run
   fi
-  # The guided setup's last choice installs programs and sets nothing up.
+  # The guided setup with no radio and none of the activities installs programs and sets nothing up.
   if ! command -v pacman >/dev/null; then
-    printf '8\nflmsg\n\ny\n' | hamstack setup winlink >/tmp/hamstack-pick.log 2>&1
+    printf '0\n0\nflmsg\n\ny\n' | hamstack setup >/tmp/hamstack-pick.log 2>&1
     expect_out "setup can just install chosen programs" "(already installed|Install flmsg)" cat /tmp/hamstack-pick.log
     check "and sets nothing up" test ! -e "$HOME/.config/hamstack/config.json"
   fi

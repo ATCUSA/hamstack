@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ATCUSA/hamstack/internal/activity"
 	"github.com/ATCUSA/hamstack/internal/catalog"
 	"github.com/ATCUSA/hamstack/internal/config"
 	"github.com/ATCUSA/hamstack/internal/distro"
@@ -65,7 +66,11 @@ func cmdSetup(args []string) error {
 		return fmt.Errorf("usage: hamstack setup [--radio ID] [--callsign CALL] [--station ID] [--ui on|off] [--skip-install] [--yes] [--dry-run]")
 	}
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
-	comps := fs.String("components", "", "what to set up: comma list of rigctld,mercury,pat (default: ask)")
+	comps := fs.String("components", "", "what to set up, by program: comma list of rigctld, mercury, data2g, ardopcf, xara, direwolf, pat (instead of --activities)")
+	acts := fs.String("activities", "", "what you want to do: comma list of "+strings.Join(activity.IDs(), ", ")+" (default: ask)")
+	wlModem := fs.String("winlink-modem", "", "with the winlink activity: ardopcf, data2g, direwolf, mercury, xara or internet")
+	progs := fs.String("programs", "", "with --activities: the programs to install (comma list; default: what the activities need)")
+	noRadio := fs.Bool("no-radio", false, "no radio: Winlink over the internet, or programs only")
 	radio := fs.String("radio", "", "radio profile id (see: hamstack profiles)")
 	grid := fs.String("grid", "", "your grid square, e.g. EM10dg (saved and reused)")
 	call := fs.String("callsign", "", "your callsign")
@@ -80,10 +85,12 @@ func cmdSetup(args []string) error {
 		return err
 	}
 	a := &asker{in: bufio.NewReader(os.Stdin), out: os.Stdout}
-	return runSetup(a, setupOpts{grid: *grid, components: *comps, radio: *radio, call: *call, stationID: *stID, ui: *ui, skipInstall: *skip, yes: *yes, dry: *dry, allowSource: *allowSrc, skipGroups: *noGroups})
+	return runSetup(a, setupOpts{activities: *acts, winlinkModem: *wlModem, programs: *progs, noRadio: *noRadio, grid: *grid, components: *comps, radio: *radio, call: *call, stationID: *stID, ui: *ui, skipInstall: *skip, yes: *yes, dry: *dry, allowSource: *allowSrc, skipGroups: *noGroups})
 }
 
 type setupOpts struct {
+	activities, winlinkModem, programs           string
+	noRadio                                      bool
 	components, radio, call, stationID, ui, grid string
 	skipInstall, yes, dry                        bool
 	allowSource, skipGroups                      bool
@@ -110,10 +117,33 @@ func runSetup(a *asker, o setupOpts) error {
 		fmt.Fprintf(a.out, "\n== %d. %s\n", n, title)
 	}
 
-	step("What to set up")
-	lay, err := chooseLayout(a, cfg, o.components)
-	if err != nil {
-		return err
+	var lay layout
+	var programs []string // with activities: the programs to install beyond the rig's and Pat's
+	radioAsked := false
+	if o.components == "" {
+		// By activity: the radio first, then what to do with it, so that no program or modem is the default.
+		radio := len(cfg.Rigs) > 0 && !o.noRadio
+		if len(cfg.Rigs) <= 1 && !o.noRadio {
+			step("Radio")
+			current := ""
+			if len(cfg.Rigs) == 1 {
+				current = cfg.Rigs[0].Profile
+			}
+			id, err := chooseRadio(a, profs, o.radio, current, profile.Detect(profs, filepath.Glob), true)
+			if err != nil {
+				return err
+			}
+			o.radio, radio, radioAsked = id, id != "", true
+		}
+		step("What you want to do")
+		if lay, programs, err = chooseActivities(a, o, radio); err != nil {
+			return err
+		}
+	} else {
+		step("What to set up")
+		if lay, err = chooseLayout(a, cfg, o.components); err != nil {
+			return err
+		}
 	}
 	if lay.PickOnly {
 		return pickAndInstall(a, o.yes, o.dry)
@@ -140,12 +170,14 @@ func runSetup(a *asker, o setupOpts) error {
 	}
 
 	if lay.Rig && len(cfg.Rigs) <= 1 {
-		step("Radio")
+		if !radioAsked {
+			step("Radio")
+		}
 		current := ""
 		if len(cfg.Rigs) == 1 {
 			current = cfg.Rigs[0].Profile
 		}
-		id, err := chooseRadio(a, profs, o.radio, current, profile.Detect(profs, filepath.Glob))
+		id, err := chooseRadio(a, profs, o.radio, current, profile.Detect(profs, filepath.Glob), false)
 		if err != nil {
 			return err
 		}
@@ -220,9 +252,10 @@ func runSetup(a *asker, o setupOpts) error {
 		case "off":
 			cfg.UI = false
 		default:
-			fmt.Fprintln(a.out, "Mercury can serve a web page with the modem's status and waterfall.")
-			fmt.Fprintln(a.out, "It listens on every network interface and has no password.")
-			cfg.UI = a.confirm("Enable it?", false)
+			fmt.Fprintln(a.out, "Mercury can open a port for its own desktop program (mercury-ui or mercury-qt, on another computer),")
+			fmt.Fprintln(a.out, "which shows the modem's status. It is not a web page: there is nothing to open in a browser. The port")
+			fmt.Fprintln(a.out, "listens on every network interface and has no password; hamstack's dashboard shows Mercury's state without it.")
+			cfg.UI = a.confirm("Open the port?", false)
 		}
 	}
 	if !o.dry {
@@ -235,7 +268,14 @@ func runSetup(a *asker, o setupOpts) error {
 	if o.skipInstall {
 		fmt.Fprintln(a.out, "skipped (--skip-install)")
 	} else {
-		steps, notice, err := buildInstallStepsSrc(packagesFor(cfg.Components()), false, nil)
+		names := packagesFor(cfg.Components())
+		for _, p := range programs {
+			if !slices.Contains(names, p) {
+				names = append(names, p)
+			}
+		}
+		names, _ = catalog.Closure(names) // what the chosen programs require (flmsg needs fldigi)
+		steps, notice, err := buildInstallStepsSrc(names, false, nil)
 		if err != nil {
 			return err
 		}
@@ -803,4 +843,94 @@ func pickAndInstall(a *asker, yes, dry bool) error {
 		pathHint()
 	}
 	return nil
+}
+
+// chooseActivities asks what the station is for (or reads --activities) and, for Winlink with a radio, how Pat
+// reaches Winlink: the modems in alphabetical order, none preselected. Then the programs, the activities' own
+// marked, for the person to change (or --programs).
+func chooseActivities(a *asker, o setupOpts, radio bool) (layout, []string, error) {
+	ids := strings.Split(o.activities, ",")
+	if o.activities == "" {
+		fmt.Fprintln(a.out, "What do you want to do? (several are fine)")
+		for i, act := range activity.All {
+			fmt.Fprintf(a.out, "  %d) %s\n", i+1, act.Label)
+		}
+		fmt.Fprintln(a.out, "  0) None of these: just choose programs to install")
+		for {
+			ans, ok := a.line("Numbers, separated by spaces: ")
+			if !ok {
+				return layout{}, nil, fmt.Errorf("nothing chosen")
+			}
+			if strings.TrimSpace(ans) == "0" {
+				return layout{PickOnly: true}, nil, nil
+			}
+			ids = nil
+			for _, w := range strings.FieldsFunc(ans, func(r rune) bool { return r == ' ' || r == ',' }) {
+				n, err := strconv.Atoi(w)
+				if err != nil || n < 1 || n > len(activity.All) {
+					ids = nil
+					break
+				}
+				ids = append(ids, activity.All[n-1].ID)
+			}
+			if len(ids) > 0 {
+				break
+			}
+			fmt.Fprintln(a.out, "type the numbers of the ones you want, like: 1 4")
+		}
+	}
+	modem := o.winlinkModem
+	if modem == "" && radio && !o.yes && slices.Contains(ids, "winlink") {
+		ms := activity.WinlinkModems(true)
+		fmt.Fprintln(a.out, "\nHow should Pat reach Winlink? Which one depends on the gateways near you and the station at the other end.")
+		for i, m := range ms {
+			fmt.Fprintf(a.out, "  %d) %s\n", i+1, m.Label)
+		}
+		for modem == "" {
+			ans, ok := a.line("Choose a number: ")
+			if !ok {
+				return layout{}, nil, fmt.Errorf("no Winlink modem chosen")
+			}
+			if n, err := strconv.Atoi(ans); err == nil && n >= 1 && n <= len(ms) {
+				modem = ms[n-1].ID
+			}
+		}
+	}
+	plan, err := activity.Resolve(ids, radio, modem)
+	if err != nil {
+		return layout{}, nil, err
+	}
+	for _, n := range plan.Notes {
+		fmt.Fprintln(a.out, "note:", n)
+	}
+	lay := layout{Rig: plan.Rig, Modem: plan.Modem, Pat: plan.Pat}
+	programs := plan.Programs
+	switch {
+	case o.programs != "":
+		programs = nil
+		for _, p := range strings.Split(o.programs, ",") {
+			if p = strings.TrimSpace(p); p == "" {
+				continue
+			}
+			if _, ok := catalog.ByName(p); !ok {
+				return layout{}, nil, fmt.Errorf("unknown program %q (see: hamstack install --list)", p)
+			}
+			programs = append(programs, p)
+		}
+	case !o.yes:
+		needed := slices.Clone(programs)
+		if lay.Modem != "" {
+			needed = append(needed, lay.Modem)
+		}
+		if lay.Pat {
+			needed = append(needed, config.Pat)
+		}
+		fmt.Fprintln(a.out)
+		picked, err := pickPrograms(a, needed)
+		if err != nil {
+			return layout{}, nil, err
+		}
+		programs = picked // the rig's modem and Pat come with the setup whatever is picked here
+	}
+	return lay, programs, nil
 }

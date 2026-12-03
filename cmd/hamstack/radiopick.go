@@ -50,7 +50,8 @@ func radioMenu(profs []profile.Profile) []profile.Profile {
 
 // chooseRadio asks which radio to use: the short menu, or a search of everything hamlib supports. A search
 // can make a new profile, so the caller should reload the profiles afterwards.
-func chooseRadio(a *asker, profs []profile.Profile, flagID, current string, detected []profile.Profile) (string, error) {
+// With noneOK, "0" chooses no radio and returns "".
+func chooseRadio(a *asker, profs []profile.Profile, flagID, current string, detected []profile.Profile, noneOK bool) (string, error) {
 	find := func(id string) bool {
 		for _, p := range profs {
 			if p.ID == id {
@@ -91,6 +92,9 @@ func chooseRadio(a *asker, profs []profile.Profile, flagID, current string, dete
 			fmt.Fprintf(a.out, "  %2d) %-10s %s%s\n", i+1, p.ID, p.Name, mark)
 		}
 		fmt.Fprintln(a.out, "   s) Search every radio hamlib supports (several hundred): type part of a name, like ic-7100 or kx3")
+		if noneOK {
+			fmt.Fprintln(a.out, "   0) No radio: Winlink over the internet, or just install programs")
+		}
 		prompt := "Choose a radio (number, id, or s to search): "
 		if suggest != "" {
 			prompt = fmt.Sprintf("Choose a radio (number, id, or s to search) [%s]: ", suggest)
@@ -100,6 +104,8 @@ func chooseRadio(a *asker, profs []profile.Profile, flagID, current string, dete
 			return "", fmt.Errorf("no radio chosen")
 		}
 		switch {
+		case ans == "0" && noneOK:
+			return "", nil
 		case ans == "" && suggest != "":
 			return suggest, nil
 		case ans == "" && current != "" && find(current):

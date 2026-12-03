@@ -376,8 +376,9 @@ dashboard relays noVNC in the browser to it. "Full desktop" shares the computer'
   rigctl", `localhost:4532` (the rig's port in `hamstack rigs`), and the radio's sound card.
 - **Certificate.** Give your own (`--cert`/`--key`, a chain is fine), for example one from a private CA renewed by `step ca renew`: the
   dashboard picks up a renewed certificate without a restart. Without one it makes a self-signed certificate for this computer's names.
-- **Port 443** is below the range a user service may use, so `web on` lowers `net.ipv4.ip_unprivileged_port_start` to the dashboard's
-  port in `/etc/sysctl.d/60-hamstack-web.conf`.
+- **Port 443** is below the range a user service may use, so `web on` lowers `net.ipv4.ip_unprivileged_port_start` in
+  `/etc/sysctl.d/60-hamstack-web.conf`: to 80 when the dashboard is on 443, so that plain `http://HOST/` is sent on to
+  `https://` (that opens ports 80 and up to every account on the computer), otherwise to the dashboard's port.
 - Services: `hamstack-web` (in `hamstack start` and `status`), and on demand `hamstack-vnc@APP` (closes with the program) and
   `hamstack-desktop`.
 

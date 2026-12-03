@@ -97,12 +97,13 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   Debian, Fedora and Arch, Mercury's UI port opened and held to this computer by the firewall, the program running on
   its VNC display, Mercury's WebSocket answering on /websocket. Not yet: the Connect click and its screen with a
   real radio.
-- [ ] **http:// to https:// (owner, 2026-12-02).**
+- [x] **http:// to https:// (owner, 2026-12-02).**
   - [x] Plain HTTP on the dashboard's port and the page relays' ports gets a 308 redirect to the same address over
     HTTPS (the first byte tells them apart: a TLS handshake starts with 0x16). Port 80 is redirected too when the
     dashboard is on 443 and port 80 is free and open to user services; otherwise the log says why, once.
-  - [ ] Decide: lower the kernel's unprivileged-port limit to 80 (not 443), so http://HOST/ works too. It opens ports
-    80 to 442 to every local account (the dashboard already needs 443 and up).
+  - [x] Decided (owner, 2026-12-02): yes. With the dashboard on 443, `web on` lowers the kernel's unprivileged-port
+    limit to 80, not 443, so http://HOST/ is sent on to https:// too; it opens ports 80 to 442 to every local account
+    (README says so). Scenario `relay`: Debian and Fedora 32/32.
 - [ ] **Logs and a support report (owner, 2026-12-02).**
   - [x] `hamstack report [--since] [--until] [--lines] [FILE]` and the dashboard's Settings, **Support** (admins): a
     form in the bug template's layout (what happened, expected, steps, comments) and a time range, giving one zip:
@@ -182,6 +183,12 @@ Open: window sizes (Wide Graph on the same screen vs bigger virtual display), cl
   - **Start at login with two radio programs** (or one and the modem): they would fight over the radio; warn when a second one is set to start.
   - Smaller: the false "restart needed" marker for pat and rigctld; "Update hamstack" offered when up to date; Updates and Settings blank while loading; the Radios page lacks the station line and notices.
 - [ ] **Terminals in the dashboard** (owner asked 2026-11-26, future): two kinds, each with its own warning. (1) A hamstack terminal: a terminal window in the browser that runs only the hamstack command line and its terminal interface (no shell), so the station can be run remotely from the web; normal Settings, with a warning that whoever is logged in to the dashboard can change the station and make it transmit. (2) A full terminal session (a shell as this computer's user) in Expert mode only, with a stronger warning (full control of the computer), asking for the dashboard password again. Today there is one opt-in "Interactive CLI / TUI console" in Remote access (Expert) that gives a full shell; it becomes (2), and (1) is new.
+- [ ] **xara-monitor** (on hold, owner 2026-12-02, until xara has it again as a feature): anelson's xara ships its
+  monitor as a separate program, xara-monitor, which hamstack installs but does not run; the monitor setting starts
+  xara without --monitor and says so.
+- [x] Small fixes (2026-12-02): setup's closing line gives Pat's address through the dashboard when the dashboard
+  serves it; Pat on or off is no longer a setting with a "default" (it is setup's choice, and going back to the
+  default turned Pat on for a station without Winlink), so the full reset leaves it alone.
 - [ ] **xara** (owner asked 2026-11-25; decided then that hamstack would not build it, because the original author withdrew it and NR5P's fork had no Linux release or current tags. Changed 2026-12-02, owner: build it from https://github.com/anelson/xara, which tags releases). Built: modem kind, unit, Pat wiring, docs, screen (view-only, relayed), `xara-registered`; `hamstack install xara` builds the latest tag with cargo (Debian, Fedora, Arch in incus); the registered build (Expert, off by default: `install xara --registered`, a checkbox in the dashboard's install dialog, a Settings toggle) adds `--features registered`. anelson's xara has no `--monitor`: hamstack turns the monitor setting off with it. Next: run `xara-monitor` as a companion; switch the FT-DX10 to it and try a VARA gateway (owner transmits); offer Pat's gateway list filtered by service code (`XARA`, `MERCURY`, `DATA2G`). Also: refuse a modem switch while Pat is connecting (done).
 - [ ] **One page per radio** (owner asked 2026-11-25; step 1 built and seen on the Pi): `/radios` with Radio, Modems, Sound (shared listening, receive-level check), Pat and Ports.
   - Next:

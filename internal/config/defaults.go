@@ -20,9 +20,9 @@ type SettingDefault struct {
 
 // SettingDefaults are hamstack's own settings in this config, each rig's included.
 func (c Config) SettingDefaults() []SettingDefault {
+	// Pat on or off is not here: it is a choice made in setup (Winlink or not), like a rig's modem, and going "back
+	// to the default" turned on Pat for a station that had chosen to do without it.
 	out := []SettingDefault{
-		{Key: "pat", Label: "Pat (Winlink client)", Default: "on once a station is added",
-			IsDefault: func(c Config) bool { return !c.NoPat }, Reset: func(c *Config) { c.NoPat = false }},
 		{Key: "xara-registered-build", Label: "xara built with registered speeds (for a VARA licence holder)", Default: "off",
 			IsDefault: func(c Config) bool { return !c.XaraRegisteredBuild }, Reset: func(c *Config) { c.XaraRegisteredBuild = false }},
 		{Key: "ui", Label: "Mercury's UI port on the network", Default: "off",

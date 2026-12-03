@@ -61,3 +61,15 @@ func TestMercuryUIPortIsHeldToThisComputer(t *testing.T) {
 		t.Errorf("Mercury UI installed: port 10000 this computer only: %+v", firewallPolicy(cfg))
 	}
 }
+
+// After setup, Pat's address is the dashboard's relay when the dashboard serves Pat's page, not Pat's own port.
+func TestPatURLThroughTheDashboard(t *testing.T) {
+	st := config.Station{ID: "home", Callsign: "K0TEST", HTTPAddr: "127.0.0.1:8080"}
+	cfg := config.Config{Stations: []config.Station{st}, Web: &config.WebSettings{}}
+	if !cfg.PatRelayed() {
+		t.Fatal("this config should relay Pat (the default with the dashboard on)")
+	}
+	if got := patURL(cfg, st); !strings.Contains(got, ":9080") || !strings.HasPrefix(got, "https://") {
+		t.Errorf("got %q, want the dashboard's https relay on 9080", got)
+	}
+}

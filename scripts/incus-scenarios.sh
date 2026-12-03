@@ -793,6 +793,11 @@ sc_relay() {
   eq "a removed account's login ends" "$(curl -sk -b "$mjar" -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/state)" 401
   eq "the owner's login is untouched" "$(curl -sk -b "$jar" -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/state)" 200
   rm -f "$jar" "$mjar"
+  # On 443 the kernel's limit goes down to 80, and plain http://HOST/ is sent on to https://.
+  hamstack web on --yes --port 443 </dev/null >/tmp/hamstack-web-443.log 2>&1
+  eq "on 443 user services may listen from port 80" "$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start)" 80
+  local j; for j in $(seq 1 20); do port_open 80 1 && break; sleep 1; done
+  eq "plain http://HOST/ is redirected to https://" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1/)" "308 https://127.0.0.1/"
 }
 
 # The system install (docs/multi-user.md): the station run by a "hamstack" service account, with nobody logged in.

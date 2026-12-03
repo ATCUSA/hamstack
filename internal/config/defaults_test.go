@@ -8,7 +8,7 @@ import (
 func changedEverywhere() Config {
 	on, off := Set(true), Set(false)
 	return Config{
-		NoPat: true, UI: true, XaraRegisteredBuild: true, Data2GPage: off, PatPage: off, AppSetup: off, AppSetupOff: []string{"wsjtx"}, Launchers: off,
+		UI: true, XaraRegisteredBuild: true, Data2GPage: off, PatPage: off, AppSetup: off, AppSetupOff: []string{"wsjtx"}, Launchers: off,
 		Grid: "FN31pr", Active: "k0test", Stations: []Station{{ID: "k0test", Callsign: "K0TEST"}},
 		Web: &WebSettings{Expert: true, RigTune: true, Console: true, Port: 8443, StatusPage: on},
 		Rigs: []Rig{
@@ -157,5 +157,15 @@ func TestConfigSetPatPage(t *testing.T) {
 	}
 	if err := c.Set("pat-page", "maybe"); err == nil {
 		t.Error("on or off only")
+	}
+}
+
+// Pat off is a choice made in setup, not a changed setting: the full reset leaves it off.
+func TestFullResetKeepsPatOff(t *testing.T) {
+	c := changedEverywhere()
+	c.NoPat = true
+	c.ResetToDefaults()
+	if !c.NoPat {
+		t.Error("the full reset turned Pat on")
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -379,7 +381,7 @@ func runSetup(a *asker, o setupOpts) error {
 	fmt.Fprintf(a.out, "\nDone.")
 	if cfg.Has(config.Pat) {
 		if st, ok := cfg.ActiveStation(); ok {
-			fmt.Fprintf(a.out, " Pat's web UI: %s (set your Winlink password there if you have not).", st.WebURL(netinfo.LANAddrs()))
+			fmt.Fprintf(a.out, " Pat's web UI: %s (set your Winlink password there if you have not).", patURL(cfg, st))
 		}
 	}
 	fmt.Fprintln(a.out, "\nSee 'hamstack status', 'hamstack doctor', and run 'hamstack' for the interface.")
@@ -935,4 +937,22 @@ func chooseActivities(a *asker, o setupOpts, radio bool) (layout, []string, erro
 		programs = picked // the rig's modem and Pat come with the setup whatever is picked here
 	}
 	return lay, programs, nil
+}
+
+// patURL is where Pat's page is opened: through the dashboard (HTTPS, its login) when the dashboard serves it, so
+// not Pat's own port, which then listens on this computer only.
+func patURL(cfg config.Config, st config.Station) string {
+	if !cfg.PatRelayed() {
+		return st.WebURL(netinfo.LANAddrs())
+	}
+	w := *cfg.Web
+	w.Access = cfg.NetworkAccess("web", w.EffectiveAccess())
+	u, err := url.Parse(webURL(w))
+	_, p, _ := net.SplitHostPort(st.HTTPAddr)
+	n, _ := strconv.Atoi(p)
+	if err != nil || n == 0 {
+		return st.WebURL(netinfo.LANAddrs())
+	}
+	u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(config.PatPagePort(n)))
+	return u.String() + " (through the dashboard, with its login)"
 }

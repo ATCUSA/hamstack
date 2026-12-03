@@ -1089,6 +1089,10 @@ sc_removeapp() {
   check "flamp installs" has_flamp
   expect_out "uninstall with a program name refuses and names remove" "hamstack remove flamp" hamstack uninstall --yes flamp
   check "and hamstack is still there" hamstack version
+  hamstack reinstall flamp --yes </dev/null >/tmp/hamstack-removeapp-reinstall1.log 2>&1
+  eq "reinstalling an installed program exits 0" "$?" 0
+  check "and it is still installed, as a package" has_flamp
+  expect_no "a package is installed again, not built from source" "Build flamp from source|cmake|make install" cat /tmp/hamstack-removeapp-reinstall1.log
   expect_out "remove shows its plan first" "packages hamstack added for flamp" hamstack remove flamp --dry-run
   check "the dry run changes nothing" has_flamp
   hamstack remove flamp --yes </dev/null >/tmp/hamstack-removeapp-remove.log 2>&1

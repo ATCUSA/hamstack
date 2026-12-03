@@ -83,9 +83,10 @@ Updates, **Rebuild…** or **Reinstall…** on a program hamstack keeps under `~
 installed; both show the plan before anything runs. Changing "xara: build with registered speeds" in Settings offers
 the rebuild straight away.
 
-Tested: the plans and refusals in unit tests; in incus (Debian and Fedora, 2026-12-03), flamp installed, removed
-(`uninstall --yes flamp` refused), installed again, and removed from the dashboard's API; xara's registered rebuild as a
-plan only. Not tried: a real xara rebuild through the dashboard button.
+Tested: the plans and refusals in unit tests; in incus (Debian and Fedora, 2026-12-03), flamp installed, reinstalled
+(as a package again), removed (`uninstall --yes flamp` refused), and installed again; on Debian, a removal through the
+dashboard's API, and the Updates page's buttons and the Remove dialog's plan in a headless browser (not confirmed there).
+xara's registered rebuild was checked as a plan only; a real xara rebuild through the dashboard has not been tried.
 
 ## Suggestions, releases and maintenance
 

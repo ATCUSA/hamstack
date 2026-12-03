@@ -11,6 +11,7 @@ import (
 	"github.com/ATCUSA/hamstack/internal/apps"
 	"github.com/ATCUSA/hamstack/internal/catalog"
 	"github.com/ATCUSA/hamstack/internal/config"
+	"github.com/ATCUSA/hamstack/internal/distro"
 	"github.com/ATCUSA/hamstack/internal/install"
 	"github.com/ATCUSA/hamstack/internal/ledger"
 	"github.com/ATCUSA/hamstack/internal/svc"
@@ -84,7 +85,7 @@ func removePlan(name string, f removeFacts) (steps []install.Step, notes []strin
 		case c.For != name:
 		case c.Kind == ledger.Files && len(c.Names) > 0:
 			files = true
-		case c.Kind == ledger.Packages && c.Role == ledger.App:
+		case c.Kind == ledger.Packages && c.Role == ledger.App && len(c.Names) > 0:
 			pkgs = append(pkgs, c.Names...)
 		}
 	}
@@ -92,9 +93,10 @@ func removePlan(name string, f removeFacts) (steps []install.Step, notes []strin
 		return nil, nil, fmt.Errorf("hamstack has no record of installing %s, so it does not guess what to remove: if your package manager installed it, remove it with that", name)
 	}
 
-	if a, ok := apps.Find(name); ok && f.appRunning("hamstack-vnc@"+a.Name+".service") {
-		unit := "hamstack-vnc@" + a.Name + ".service"
-		steps = append(steps, install.Step{Desc: "Close " + name + "'s window in the dashboard (stop " + unit + ")", Optional: true, Do: func() error { return svc.Run("stop", unit) }})
+	for _, a := range apps.All { // apps belong to a program through Package; the display is named after the app
+		if unit := "hamstack-vnc@" + a.Name + ".service"; a.Package == name && f.appRunning(unit) {
+			steps = append(steps, install.Step{Desc: "Close " + a.Name + "'s window in the dashboard (stop " + unit + ")", Optional: true, Do: func() error { return svc.Run("stop", unit) }})
+		}
 	}
 	if files {
 		steps = append(steps, install.Step{Desc: "Remove hamstack's copy of " + name + " from " + f.env.Prefix(), Do: func() error {
@@ -181,7 +183,7 @@ func cmdReinstall(args []string) error {
 	var src, plain []string
 	for _, n := range names {
 		n = strings.ToLower(n)
-		if builtByHamstack(n) && canBuildFromSource(n) {
+		if reinstallFromSource(n) {
 			src = append(src, n)
 		} else {
 			plain = append(plain, n)
@@ -199,6 +201,17 @@ func cmdReinstall(args []string) error {
 	}
 	fmt.Println("Services already running keep the old copy until they restart: hamstack restart")
 	return nil
+}
+
+// reinstallFromSource: hamstack's copy of a program the distribution also packages can only be a source build, so it is
+// built again. Anything else is left to install's own choice, which is already the only way hamstack has (Mercury and
+// xara are always built, Pat and Ragtime on x86 are downloaded): forcing a build there would change how it came.
+func reinstallFromSource(name string) bool {
+	p, ok := catalog.ByName(name)
+	if !ok || !builtByHamstack(name) || !canBuildFromSource(name) {
+		return false
+	}
+	return name == install.Hamlib || name == install.Direwolf || len(p.Distro[string(distro.Detect().Family)]) > 0
 }
 
 // removeJob shows (Confirm unset) or runs the removal of one program from the dashboard. The page sends back the

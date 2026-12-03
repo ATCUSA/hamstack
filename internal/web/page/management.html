@@ -309,7 +309,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
    }
    if(u.name!=="hamstack"&&p.Rollback==="distro")acts.push(button("Go back to the distribution's version",async ()=>{if(await askConfirm("Remove hamstack's build of "+u.name+" from ~/.local? Programs then use the version your package manager installed."))act("program.rollback",u.name,"","",true)}));
-   if(u.name!=="hamstack"&&p.Rollback&&u.status==="up to date")acts.push(button(p.CanSource||u.name==="xara"?"Rebuild…":"Reinstall…",()=>installProgram(u.name,true,false)));
+   if(u.name!=="hamstack"&&p.Rollback&&!(u.status==="update available"||u.status==="newer upstream, not packaged yet"))acts.push(button(p.CanSource||u.name==="xara"?"Rebuild…":"Reinstall…",()=>installProgram(u.name,true,false)));
    if(u.name!=="hamstack"&&p.Removable)acts.push(button("Remove…",()=>removeProgram(u.name)));
    panel.append(item(u.name,summary,acts,...notes.map(([cls,t])=>el("p",{className:cls+" explain",textContent:t}))));
   }

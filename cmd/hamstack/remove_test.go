@@ -79,6 +79,21 @@ func TestRemovePlan(t *testing.T) {
 	}
 }
 
+// The app's display is named after the app, which is not always the program's name (wsjtx for wsjtx-improved).
+func TestRemoveClosesTheAppsDisplay(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := removeFacts{env: install.HostEnv(), installed: func(string) bool { return false },
+		changes:    []ledger.Change{{Kind: ledger.Files, Role: ledger.App, For: "wsjtx-improved", Names: []string{"/home/u/.local/bin/wsjtx"}}},
+		appRunning: func(unit string) bool { return unit == "hamstack-vnc@wsjtx.service" }}
+	steps, _, err := removePlan("wsjtx-improved", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(steps) == 0 || !strings.Contains(steps[0].Desc, "stop hamstack-vnc@wsjtx.service") {
+		t.Errorf("the running display is not closed first: %+v", steps)
+	}
+}
+
 // "hamstack uninstall xara" must never go on to take out all of hamstack.
 func TestUninstallRefusesAProgramName(t *testing.T) {
 	for _, args := range [][]string{{"xara"}, {"--yes", "xara"}, {"xara", "--yes"}} {

@@ -140,7 +140,7 @@ func recordedInstall(name string) bool {
 	}
 	changes, _ := ledger.Load(home)
 	for _, c := range changes {
-		if c.For == name && (c.Kind == ledger.Files && len(c.Names) > 0 || c.Kind == ledger.Packages && c.Role == ledger.App) {
+		if c.For == name && len(c.Names) > 0 && (c.Kind == ledger.Files || c.Kind == ledger.Packages && c.Role == ledger.App) {
 			return true
 		}
 	}

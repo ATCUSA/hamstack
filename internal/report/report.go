@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -83,12 +84,20 @@ type File struct {
 	Body string
 }
 
-// Zip packs the files, each redacted, into a zip.
+// Zip packs the files, names and contents redacted, into a zip.
 func Zip(files []File, id Identity) ([]byte, error) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
+	used := map[string]int{}
 	for _, f := range files {
-		w, err := z.CreateHeader(&zip.FileHeader{Name: f.Name, Method: zip.Deflate, Modified: time.Now()})
+		// Names are redacted too (a Pat file is named after its station, often a callsign); two that then
+		// read the same are numbered.
+		name := Redact(f.Name, id)
+		if used[name]++; used[name] > 1 {
+			ext := path.Ext(name)
+			name = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, ext), used[name], ext)
+		}
+		w, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: time.Now()})
 		if err != nil {
 			return nil, err
 		}

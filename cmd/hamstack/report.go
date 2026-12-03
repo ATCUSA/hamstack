@@ -245,6 +245,11 @@ func reportIdentity(cfg config.Config) report.Identity {
 	id := report.Identity{Grids: []string{cfg.Grid}}
 	for _, s := range cfg.Stations {
 		id.Callsigns = append(id.Callsigns, s.Callsign)
+		// Pat's own callsign and locator can differ from anything in hamstack's config.
+		if vals, err := patcfg.Fields(s.PatConfig, []string{"mycall", "locator"}); err == nil {
+			id.Callsigns = append(id.Callsigns, vals["mycall"])
+			id.Grids = append(id.Grids, vals["locator"])
+		}
 	}
 	for _, r := range cfg.Rigs {
 		id.Callsigns = append(id.Callsigns, r.Packet.Call)
